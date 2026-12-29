@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pulau Angin</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="ui">
+      <canvas id="minimap" width="180" height="180"></canvas>
+      <div id="rupie"><span class="coin">R</span><span id="rupieval">0</span><span class="rupielabel">Rupie</span></div>
+      <div id="netstat">Multiplayer: offline</div>
+      <div id="bossbar" class="hidden">
+        <div id="bossname">Golem Batu</div>
+        <div class="bar"><div id="bossfill"></div></div>
+      </div>
+
+      <div id="toast"></div>
+
+      <div id="elements"></div>
+
+      <div id="skills">
+        <div class="skill" id="skillE">
+          <div class="cd" id="skillEcd"></div>
+          <div class="glyph" id="skillEglyph">An</div>
+          <div class="key">E</div>
+          <div class="label" id="skillElabel">Pusaran Angin</div>
+        </div>
+        <div class="skill" id="skillQ">
+          <div class="fill" id="skillQfill"></div>
+          <div class="cd" id="skillQcd"></div>
+          <div class="glyph" id="skillQglyph">An</div>
+          <div class="key">Q</div>
+          <div class="label" id="skillQlabel">Topan Besar</div>
+        </div>
+      </div>
+
+      <div id="stamina" class="hidden"><div id="staminadot"></div></div>
+
+      <div id="vitals">
+        <div id="hpbar"><div id="hpfill"></div><span id="hptext">1000 / 1000</span></div>
+        <div id="shieldtag" class="hidden">Tameng <span id="shieldval">0</span></div>
+      </div>
+
+      <div id="prompt" class="hidden"></div>
+      <div id="crosshair"></div>
+      <div id="numbers"></div>
+
+      <div id="dialog" class="panel hidden">
+        <div class="ptitle" id="dialogname">Penduduk</div>
+        <p id="dialogtext"></p>
+        <div class="phint">Tekan F atau klik untuk lanjut</div>
+      </div>
+
+      <div id="teleport" class="panel hidden">
+        <div class="ptitle">Pilih Titik Teleport</div>
+        <div id="teleportlist"></div>
+        <div class="phint">Klik tujuan, atau tekan Esc untuk batal</div>
+      </div>
+
+      <div id="dead" class="hidden">Kau tumbang…</div>
+
+      <div id="start" class="overlay">
+        <div class="card">
+          <div class="crest">✦</div>
+          <h1>PULAU ANGIN</h1>
+          <p class="sub">Jelajahi pulau, kuasai tujuh elemen, kalahkan Golem Batu di reruntuhan.</p>
+          <div class="namebox">
+            <label for="playername">Nama pemain</label>
+            <input id="playername" type="text" maxlength="14" placeholder="Petualang" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="buttons">
+            <button id="btnContinue" class="hidden">Lanjutkan</button>
+            <button id="btnNew">Mulai Baru</button>
+          </div>
+          <div class="controls">
+            <div><b>WASD</b> jalan</div>
+            <div><b>Mouse</b> lihat sekeliling</div>
+            <div><b>Shift</b> lari</div>
+            <div><b>Space</b> lompat, tekan lagi di udara untuk meluncur</div>
+            <div><b>W</b> di tebing untuk memanjat</div>
+            <div><b>Klik kiri</b> serangan kombo 3x</div>
+            <div><b>E</b> skill elemen &nbsp; <b>Q</b> burst</div>
+            <div><b>Klik kanan</b> dash</div>
+            <div><b>F</b> bicara / teleport</div>
+            <div><b>1–7</b> atau klik ikon ganti elemen</div>
+            <div><b>Esc</b> jeda</div>
+            <div><b>Multiplayer WiFi</b> jalankan <i>npm run host</i>, lalu buka alamat LAN di perangkat lain</div>
+          </div>
+          <div class="loadhint" id="loadhint"></div>
+        </div>
+      </div>
+
+      <div id="pause" class="overlay hidden">
+        <div class="card">
+          <h2>Jeda</h2>
+          <div class="buttons">
+            <button id="btnResume">Lanjut</button>
+            <button id="btnReset" class="danger">Hapus Simpanan</button>
+          </div>
+          <div class="controls">
+            <div><b>WASD</b> jalan · <b>Shift</b> lari · <b>Space</b> lompat / meluncur</div>
+            <div><b>W</b> di tebing memanjat · <b>Klik kanan</b> dash</div>
+            <div><b>Klik kiri</b> serangan · <b>E</b> skill · <b>Q</b> burst · <b>F</b> interaksi</div>
+            <div><b>1–7</b> atau klik ikon kanan atas untuk ganti elemen</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

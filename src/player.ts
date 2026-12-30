@@ -3,7 +3,7 @@ import { Character, type AnimMode } from './character';
 import { CONFIG, ELEMENT_BY_ID, type ElementId } from './config';
 import { terrainHeight, slopeAt, WATER_LEVEL } from './terrain';
 import type { EnemyManager, Enemy, CombatHooks } from './enemies';
-import type { FX } from './fx';
+import { SwordTrail, type FX } from './fx';
 import type { SFX } from './audio';
 import type { World } from './world';
 
@@ -12,6 +12,8 @@ export interface PlayerInput {
   back: boolean;
   left: boolean;
   right: boolean;
+  moveX?: number;
+  moveY?: number;
   sprint: boolean;
   camYaw: number;
 }
@@ -19,10 +21,8 @@ export interface PlayerInput {
 type MoveMode = 'ground' | 'air' | 'glide' | 'climb';
 
 export const SPAWN_POINT = { x: -36, z: -58 };
-
-function lam(color: number): THREE.MeshLambertMaterial {
-  return new THREE.MeshLambertMaterial({ color, flatShading: true });
-}
+const LAND_DUR = 0.24;
+const HURT_DUR = 0.25;
 
 export class Player {
   pos = new THREE.Vector3(SPAWN_POINT.x, terrainHeight(SPAWN_POINT.x, SPAWN_POINT.z), SPAWN_POINT.z);
@@ -44,6 +44,7 @@ export class Player {
   comboT = 0;
   castT = -1;
   castKind: 'skill' | 'burst' | null = null;
+  ultiAnimT = 0;
   dashT = 0;
   dashCd = 0;
   invulnT = 0;
@@ -67,6 +68,19 @@ export class Player {
   private shieldMesh: THREE.Mesh;
   private shieldMat: THREE.MeshBasicMaterial;
   private lockTarget: Enemy | null = null;
+  private landT = 0;
+  private prevFacing = Math.PI;
+  private turnVel = 0;
+  private swordTrail: SwordTrail;
+  private swordBase = new THREE.Vector3();
+  private swordTip = new THREE.Vector3();
+  private pendingBurstEl: ElementId | null = null;
+  private pendingBurstT = 0;
+  private lungeT = 0;
+
+  private triggerHitStop(sec: number): void {
+    this.hooks.hitStop?.(sec);
+  }
 
   constructor(
     private scene: THREE.Scene,
@@ -78,6 +92,7 @@ export class Player {
   ) {
     this.char = new Character(ELEMENT_BY_ID[this.element].hex);
     scene.add(this.char.root);
+    this.swordTrail = new SwordTrail(scene);
     // Bola tameng tanah.
     this.shieldMat = new THREE.MeshBasicMaterial({
       color: ELEMENT_BY_ID.geo.hex,
@@ -120,8 +135,15 @@ export class Player {
     this.hvz = 0;
     this.mode = 'ground';
     this.dashT = 0;
+    this.landT = 0;
     this.castT = -1;
+    this.castKind = null;
+    this.ultiAnimT = 0;
+    this.pendingBurstEl = null;
+    this.pendingBurstT = 0;
+    this.lungeT = 0;
     this.attackTimer = -1;
+    this.swordTrail.clear();
     this.char.root.position.copy(this.pos);
     this.fx.ring(this.pos, 0x7fe8ff, 3.2, 0.6);
     this.fx.pillar(this.pos, 0x7fe8ff, 1.2, 5, 0.6);
@@ -160,9 +182,10 @@ export class Player {
     if (!this.alive || this.mode === 'climb') return;
     if (this.attackTimer > 0.16 || this.castT >= 0 || this.dashT > 0) return;
     this.attackIdx = this.comboT > 0 ? (this.attackIdx + 1) % 3 : 0;
-    this.comboT = 0.95;
+    this.comboT = 1.15;
     this.attackTimer = CONFIG.attackDur;
     this.attackHitDone = false;
+    this.lungeT = this.attackIdx === 0 ? 0.16 : 0;
     this.audio.play('swing');
 
     // Arah serangan: kunci musuh terdekat di depan, kalau tidak ada pakai arah gerak/kamera.
@@ -179,34 +202,60 @@ export class Player {
     } else {
       this.facing = Math.atan2(camF.x, camF.z);
     }
+    if (this.attackIdx === 0) {
+      const f = this.fwd();
+      this.hvx = f.x * 5.2;
+      this.hvz = f.z * 5.2;
+    }
   }
 
   trySkill(): void {
     if (!this.alive || this.mode === 'climb') return;
-    if (this.castT >= 0 || this.skillCd > 0) return;
+    if (this.castT >= 0) return;
+    if (this.skillCd > 0) {
+      this.hooks.onSkillFeedback?.('skillE', `Skill cooldown ${Math.ceil(this.skillCd)} dtk`);
+      return;
+    }
     const def = ELEMENT_BY_ID[this.element];
     this.skillCd = def.skillCd;
     this.castT = 0.42;
     this.castKind = 'skill';
     this.attackTimer = -1;
+    this.lungeT = 0;
     this.aimForSkill(9);
     this.audio.play('skill');
+    this.addEnergy(22);
+    this.fx.skillCastBurst(this.pos, this.facing, def.hex);
+    this.hooks.onSkillStart?.(def.name, def.skillName, def.css, def.hex);
+    this.hooks.shake(0.22);
+    this.hooks.onCombatEvent?.();
     this.doSkill(this.element);
   }
 
   tryBurst(): void {
     if (!this.alive || this.mode === 'climb') return;
-    if (this.castT >= 0 || this.energy < 100) return;
+    if (this.castT >= 0) return;
+    if (this.energy < 100) {
+      this.hooks.onSkillFeedback?.('skillQ', `Energi Ulti ${Math.floor(this.energy)}% — serang musuh untuk mengisi`);
+      return;
+    }
+    const def = ELEMENT_BY_ID[this.element];
     this.energy = 0;
-    this.castT = 0.62;
+    this.invulnT = 0.9;
+    this.castT = 0.72;
+    this.ultiAnimT = 0.68;
     this.castKind = 'burst';
     this.attackTimer = -1;
+    this.lungeT = 0;
     this.aimForSkill(12);
     this.audio.play('burst');
-    this.hooks.shake(0.5);
-    const def = ELEMENT_BY_ID[this.element];
-    this.fx.flash(this.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), def.hex, 2.6, 0.4);
-    this.doBurst(this.element);
+    this.hooks.shake(0.45);
+    this.fx.ultiCircle(this.pos, def.hex, 0.85);
+    this.fx.flash(this.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), def.hex, 2.4, 0.4);
+    this.hooks.onUltiStart?.(def.name, def.burstName, def.css);
+    this.hooks.onCombatEvent?.();
+    this.pendingBurstEl = this.element;
+    this.pendingBurstT = 0.32;
   }
 
   tryDash(): void {
@@ -217,6 +266,7 @@ export class Player {
     this.dashT = CONFIG.dashDur;
     this.dashCd = CONFIG.dashCooldown;
     this.invulnT = 0.35;
+    this.lungeT = 0;
     if (this.wishLen > 0.1) {
       this.dashX = this.wishX;
       this.dashZ = this.wishZ;
@@ -225,6 +275,9 @@ export class Player {
       this.dashX = Math.sin(this.facing);
       this.dashZ = Math.cos(this.facing);
     }
+    this.fx.dust(this.pos, 7, 0.45);
+    this.fx.dashBurst(this.pos, this.dashX, this.dashZ, ELEMENT_BY_ID[this.element].hex);
+    this.hooks.onDashFx?.();
     this.audio.play('swing');
   }
 
@@ -262,6 +315,7 @@ export class Player {
     this.hp -= dmg;
     this.hurtT = 0.25;
     this.hooks.shake(0.45);
+    this.hooks.onCombatEvent?.();
     this.audio.play('hurt');
     this.hooks.number(top, `-${Math.round(dmg)}`, '#ff6b6b', false);
     // Dorongan kecil menjauh dari sumber serangan.
@@ -278,6 +332,10 @@ export class Player {
       this.alive = false;
       this.deathT = 0;
       this.mode = 'air';
+      this.ultiAnimT = 0;
+      this.pendingBurstEl = null;
+      this.pendingBurstT = 0;
+      this.lungeT = 0;
       this.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffffff, 20, 5, 0.7, 0.3);
     }
   }
@@ -357,13 +415,13 @@ export class Player {
     const p = this.pos.clone();
     const up = new THREE.Vector3(0, 1, 0);
     const E = this.enemies;
-    const S: { source: 'skill' } = { source: 'skill' };
+    let hitAny = false;
 
     switch (el) {
       case 'anemo': {
         const c = new THREE.Vector3(p.x + f.x * 4.2, 0, p.z + f.z * 4.2);
         c.y = terrainHeight(c.x, c.z);
-        this.fx.tornado(c, color, 2.6, 4.5, 1.3);
+        this.fx.anemoVortex(c, color);
         this.fx.ring(c, color, 8, 0.5);
         for (const e of E.inRadius(c, 8.5)) {
           const dx = e.pos.x - c.x;
@@ -372,6 +430,7 @@ export class Player {
           const r = e.type === 'boss' ? 3.2 : 2.2;
           this.moveEnemyTo(e, c.x + (dx / d) * r, c.z + (dz / d) * r);
           E.damage(e, 95, 'anemo', { source: 'skill', from: c, knockback: 0 });
+          hitAny = true;
         }
         this.fx.burst(new THREE.Vector3(c.x, c.y + 0.5, c.z), color, 16, 5, 0.6, 0.28, 2);
         break;
@@ -379,11 +438,14 @@ export class Player {
       case 'geo': {
         this.shield = 320;
         this.shieldT = 10;
-        this.fx.ring(p, color, 5.4, 0.5);
+        this.fx.geoShockwave(p, color);
         this.fx.pillar(p, color, 1.5, 3.2, 0.55);
         this.fx.burst(p.clone().add(up.clone().multiplyScalar(0.5)), color, 22, 7, 0.7, 0.32, 8, 0.4);
         this.hooks.shake(0.4);
-        for (const e of E.inRadius(p, 5.4)) E.damage(e, 120, 'geo', { source: 'skill', from: p, knockback: 1.5 });
+        for (const e of E.inRadius(p, 5.4)) {
+          E.damage(e, 120, 'geo', { source: 'skill', from: p, knockback: 1.5 });
+          hitAny = true;
+        }
         break;
       }
       case 'electro': {
@@ -409,7 +471,8 @@ export class Player {
           }
         }
         if (!targets.length) {
-          this.fx.burst(p.clone().add(new THREE.Vector3(f.x * 3, 1, f.z * 3)), color, 14, 5, 0.5, 0.28);
+          const end = new THREE.Vector3(p.x + f.x * 4.5, p.y + 1.15, p.z + f.z * 4.5);
+          this.fx.electroChainFx(new THREE.Vector3(p.x, p.y + 1.3, p.z), end, color);
           this.fx.ring(p, color, 3, 0.4);
           break;
         }
@@ -417,18 +480,20 @@ export class Player {
         for (let i = 0; i < targets.length; i++) {
           const e = targets[i];
           const to = new THREE.Vector3(e.pos.x, e.pos.y + 1.2, e.pos.z);
-          this.fx.bolt(prev, to, color, 0.3);
-          this.fx.burst(to, color, 10, 4, 0.45, 0.24, 2);
+          this.fx.electroChainFx(prev, to, color);
           E.damage(e, i === 0 ? 105 : 95, 'electro', { source: 'skill', from: p });
+          hitAny = true;
           prev = to;
         }
         break;
       }
       case 'dendro': {
+        this.fx.dendroVines(p, color);
         this.fx.ring(p, color, 6.4, 0.6);
         this.fx.burst(p.clone().add(up.clone().multiplyScalar(0.4)), color, 18, 5, 0.8, 0.3, 3);
         for (const e of E.inRadius(p, 6.4)) {
           E.damage(e, 80, 'dendro', { source: 'skill', from: p });
+          hitAny = true;
           if (e.alive) e.rootT = Math.max(e.rootT, 2.5);
           this.fx.burst(new THREE.Vector3(e.pos.x, e.pos.y + 0.6, e.pos.z), color, 8, 3, 0.6, 0.24, 2);
         }
@@ -439,14 +504,16 @@ export class Player {
         const dotMin = Math.cos(0.6);
         const burstPos = new THREE.Vector3(p.x + f.x * 3.5, 0, p.z + f.z * 3.5);
         burstPos.y = terrainHeight(burstPos.x, burstPos.z);
+        this.fx.hydroWave(p, f.x, f.z, color);
         this.fx.ring(burstPos, color, 6.5, 0.55, 0.3, 0.25);
-        this.fx.burst(burstPos.clone().add(up.clone().multiplyScalar(1.0)), color, 26, 9, 0.7, 0.34, 4);
+        this.fx.burst(burstPos.clone().add(up.clone().multiplyScalar(1.0)), color, 20, 8, 0.65, 0.32, 4);
         for (const e of E.inRadius(p, 12.5)) {
           const dx = e.pos.x - p.x;
           const dz = e.pos.z - p.z;
           const d = Math.hypot(dx, dz) || 1;
           if (d > 1.2 && (dx * f.x + dz * f.z) / d < dotMin) continue;
           E.damage(e, 120, 'hydro', { source: 'skill', from: p });
+          hitAny = true;
           if (e.alive && e.type !== 'boss') {
             const nx = e.pos.x + (dx / d) * 5;
             const nz = e.pos.z + (dz / d) * 5;
@@ -459,12 +526,13 @@ export class Player {
       case 'pyro': {
         const c = new THREE.Vector3(p.x + f.x * 2.6, 0, p.z + f.z * 2.6);
         c.y = terrainHeight(c.x, c.z);
-        this.fx.ring(c, color, 5.3, 0.5);
+        this.fx.pyroNova(c, f.x, f.z, color);
         this.fx.flash(c.clone().add(up.clone().multiplyScalar(0.9)), color, 2.2, 0.32);
-        this.fx.burst(c.clone().add(up.clone().multiplyScalar(0.6)), color, 28, 8, 0.75, 0.4, 5, 0.5);
+        this.fx.burst(c.clone().add(up.clone().multiplyScalar(0.6)), color, 22, 8, 0.7, 0.38, 5, 0.5);
         this.hooks.shake(0.35);
         for (const e of E.inRadius(c, 5.3)) {
           E.damage(e, 130, 'pyro', { source: 'skill', from: c, knockback: 1.4 });
+          hitAny = true;
           if (e.alive) {
             e.burnT = Math.max(e.burnT, 4);
             e.burnDps = Math.max(e.burnDps, 20);
@@ -477,11 +545,12 @@ export class Player {
         const dotMin = Math.cos(0.55);
         const mid = new THREE.Vector3(p.x + f.x * 3.4, 0, p.z + f.z * 3.4);
         mid.y = terrainHeight(mid.x, mid.z);
+        this.fx.cryoCone(p, f.x, f.z, color);
         this.fx.ring(mid, color, 5.2, 0.5, 0.22, 0.2);
-        for (let i = 0; i < 4; i++) {
-          const q = new THREE.Vector3(p.x + f.x * (1.6 + i * 1.8), 0, p.z + f.z * (1.6 + i * 1.8));
+        for (let i = 0; i < 3; i++) {
+          const q = new THREE.Vector3(p.x + f.x * (2.0 + i * 2.2), 0, p.z + f.z * (2.0 + i * 2.2));
           q.y = terrainHeight(q.x, q.z) + 1.0;
-          this.fx.burst(q, color, 9, 4, 0.55, 0.3, 1);
+          this.fx.burst(q, color, 8, 4, 0.55, 0.28, 1);
         }
         for (const e of E.inRadius(p, 8.4)) {
           const dx = e.pos.x - p.x;
@@ -489,11 +558,14 @@ export class Player {
           const d = Math.hypot(dx, dz) || 1;
           if (d > 1.2 && (dx * f.x + dz * f.z) / d < dotMin) continue;
           E.damage(e, 100, 'cryo', { source: 'skill', from: p });
+          hitAny = true;
           if (e.alive && e.freezeT <= 0) e.slowT = Math.max(e.slowT, 3);
         }
         break;
       }
     }
+
+    if (hitAny) this.triggerHitStop(0.03);
   }
 
   private doBurst(el: ElementId): void {
@@ -524,19 +596,23 @@ export class Player {
           this.fx.pillar(q, color, 0.9, 3.6 + (i % 2), 0.6);
         }
         this.fx.flash(p.clone().add(up.clone().multiplyScalar(1.0)), color, 3.4, 0.45);
-        for (const e of E.inRadius(p, 8.4)) E.damage(e, 330, 'geo', { source: 'burst', from: p, knockback: 2 });
+        const geoTargets = E.inRadius(p, 8.4);
+        for (const e of geoTargets) E.damage(e, 330, 'geo', { source: 'burst', from: p, knockback: 2 });
+        if (geoTargets.length > 0) this.triggerHitStop(0.045);
         break;
       }
       case 'electro': {
         this.fx.ring(p, color, 12.2, 0.75);
         this.fx.flash(p.clone().add(up.clone().multiplyScalar(1.4)), color, 3.6, 0.4);
         this.hooks.shake(0.5);
-        for (const e of E.inRadius(p, 12.2)) {
+        const electroTargets = E.inRadius(p, 12.2);
+        for (const e of electroTargets) {
           const to = new THREE.Vector3(e.pos.x, e.pos.y + 1.0, e.pos.z);
           this.fx.bolt(new THREE.Vector3(e.pos.x + (Math.random() - 0.5) * 4, e.pos.y + 15, e.pos.z + (Math.random() - 0.5) * 4), to, color, 0.35);
           this.fx.burst(to, color, 12, 5, 0.5, 0.28, 2);
           E.damage(e, 310, 'electro', { source: 'burst', from: p });
         }
+        if (electroTargets.length > 0) this.triggerHitStop(0.045);
         break;
       }
       case 'dendro': {
@@ -587,13 +663,15 @@ export class Player {
         this.fx.flash(c.clone().add(up.clone().multiplyScalar(1.2)), color, 4.2, 0.5);
         this.fx.burst(c.clone().add(up.clone().multiplyScalar(0.8)), color, 44, 12, 0.95, 0.5, 5, 0.5);
         this.hooks.shake(0.8);
-        for (const e of E.inRadius(c, 8.3)) {
+        const pyroTargets = E.inRadius(c, 8.3);
+        for (const e of pyroTargets) {
           E.damage(e, 330, 'pyro', { source: 'burst', from: c, knockback: 2 });
           if (e.alive) {
             e.burnT = Math.max(e.burnT, 5);
             e.burnDps = Math.max(e.burnDps, 25);
           }
         }
+        if (pyroTargets.length > 0) this.triggerHitStop(0.045);
         this.world.lightTorches(p, 14);
         break;
       }
@@ -608,10 +686,12 @@ export class Player {
           q.y = terrainHeight(q.x, q.z);
           this.fx.pillar(q, color, 0.75, 3.4, 0.6);
         }
-        for (const e of E.inRadius(p, 9.2)) {
+        const cryoTargets = E.inRadius(p, 9.2);
+        for (const e of cryoTargets) {
           E.damage(e, 290, 'cryo', { source: 'burst', from: p });
           if (e.alive) e.freezeT = Math.max(e.freezeT, e.type === 'boss' ? 1.0 : 1.8);
         }
+        if (cryoTargets.length > 0) this.triggerHitStop(0.045);
         break;
       }
     }
@@ -621,24 +701,41 @@ export class Player {
 
   private doNormalHit(): void {
     const idx = this.attackIdx;
-    const range = CONFIG.attackRange + (idx === 2 ? 0.4 : 0);
+    const isSpin = idx === 1;
+    const isSlam = idx === 2;
+    const range = isSpin ? CONFIG.attackRange * 1.05 : CONFIG.attackRange + (isSlam ? 0.4 : 0);
     const f = this.fwd();
     const def = ELEMENT_BY_ID[this.element];
     const p = this.pos.clone();
 
-    this.fx.slash(p, this.facing, def.hex, range, 0.22);
+    if (isSpin) {
+      this.fx.spinSlash(p, def.hex, CONFIG.attackRange * 0.95);
+    } else {
+      this.fx.slash(p, this.facing, def.hex, range, 0.22);
+    }
+
+    if (isSlam) {
+      const hitCenter = new THREE.Vector3(p.x + f.x * 1.35, 0, p.z + f.z * 1.35);
+      hitCenter.y = terrainHeight(hitCenter.x, hitCenter.z);
+      this.fx.ring(hitCenter, def.hex, 3.0, 0.42);
+      this.fx.dust(hitCenter, 8, 0.6);
+      this.hooks.shake(0.35);
+      this.triggerHitStop(0.05);
+    }
 
     let hitAny = false;
-    for (const e of this.enemies.inRadius(p, range + 0.6)) {
+    for (const e of this.enemies.inRadius(p, range + (isSpin ? 0.2 : 0.6))) {
       const dx = e.pos.x - p.x;
       const dz = e.pos.z - p.z;
       const d = Math.hypot(dx, dz) || 1;
-      const dot = (dx * f.x + dz * f.z) / d;
-      if (d > 1.0 && d > e.radius * 0.5 && dot < Math.cos(CONFIG.attackArc / 2)) continue;
+      if (!isSpin) {
+        const dot = (dx * f.x + dz * f.z) / d;
+        if (d > 1.0 && d > e.radius * 0.5 && dot < Math.cos(CONFIG.attackArc / 2)) continue;
+      }
       this.enemies.damage(e, CONFIG.attackDamage[idx], this.element, {
         source: 'attack',
         from: p,
-        knockback: idx === 2 ? 1.3 : 0.25,
+        knockback: isSlam ? 1.45 : isSpin ? 0.6 : 0.25,
       });
       hitAny = true;
       this.fx.burst(new THREE.Vector3(e.pos.x, e.pos.y + 1.1, e.pos.z), def.hex, 8, 4.5, 0.4, 0.24, 2);
@@ -646,7 +743,7 @@ export class Player {
     if (hitAny) {
       this.addEnergy(CONFIG.attackEnergy);
       this.audio.play('hit');
-      this.hooks.shake(idx === 2 ? 0.25 : 0.1);
+      if (!isSlam) this.hooks.shake(isSpin ? 0.16 : 0.1);
     }
     if (this.element === 'pyro') {
       this.world.lightTorches(p, 4.2);
@@ -661,13 +758,27 @@ export class Player {
     if (this.skillCd > 0) this.skillCd = Math.max(0, this.skillCd - dt);
     if (this.attackTimer >= 0) {
       this.attackTimer -= dt;
-      if (!this.attackHitDone && this.attackTimer <= CONFIG.attackDur * 0.6) {
+      const hitThreshold = this.attackIdx === 2 ? CONFIG.attackDur * 0.44 : CONFIG.attackDur * 0.62;
+      if (!this.attackHitDone && this.attackTimer <= hitThreshold) {
         this.attackHitDone = true;
         this.doNormalHit();
       }
       if (this.attackTimer <= 0) this.attackTimer = -1;
     }
     if (this.comboT > 0) this.comboT -= dt;
+    if (this.ultiAnimT > 0) this.ultiAnimT = Math.max(0, this.ultiAnimT - dt);
+    if (this.pendingBurstEl && this.pendingBurstT > 0) {
+      this.pendingBurstT -= dt;
+      if (this.pendingBurstT <= 0) {
+        const el = this.pendingBurstEl;
+        this.pendingBurstEl = null;
+        this.pendingBurstT = 0;
+        if (this.alive) {
+          this.hooks.shake(0.55);
+          this.doBurst(el);
+        }
+      }
+    }
     if (this.castT >= 0) {
       this.castT -= dt;
       if (this.castT <= 0) {
@@ -679,6 +790,7 @@ export class Player {
     if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - dt);
     if (this.invulnT > 0) this.invulnT = Math.max(0, this.invulnT - dt);
     if (this.hurtT > 0) this.hurtT = Math.max(0, this.hurtT - dt);
+    if (this.landT > 0) this.landT = Math.max(0, this.landT - dt);
     if (this.shieldT > 0) {
       this.shieldT -= dt;
       if (this.shieldT <= 0) this.shield = 0;
@@ -700,6 +812,7 @@ export class Player {
         this.teleportTo(this.lastWaypoint.x, this.lastWaypoint.z);
         this.hooks.toast(`Muncul lagi di ${this.lastWaypoint.name}`);
       }
+      this.swordTrail.clear();
       this.char.update(dt, {
         mode: 'idle',
         t: time,
@@ -718,25 +831,49 @@ export class Player {
     this.camFx = camF.x;
     this.camFz = camF.z;
     const camR = { x: -camF.z, z: camF.x };
-    let wx = (input.forward ? 1 : 0) - (input.back ? 1 : 0);
-    let wz = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    let mx = camF.x * wx + camR.x * wz;
-    let mz = camF.z * wx + camR.z * wz;
-    const ml = Math.hypot(mx, mz);
-    if (ml > 0.001) {
-      mx /= ml;
-      mz /= ml;
+    const kbForward = (input.forward ? 1 : 0) - (input.back ? 1 : 0);
+    const kbRight = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const ax = input.moveX ?? 0;
+    const ay = input.moveY ?? 0;
+    const aMag = Math.hypot(ax, ay);
+
+    let inForward = 0;
+    let inRight = 0;
+    let wishMag = 0;
+    if (kbForward !== 0 || kbRight !== 0) {
+      inForward = kbForward;
+      inRight = kbRight;
+      wishMag = 1;
+    } else if (aMag > 0.08) {
+      inForward = ay;
+      inRight = ax;
+      wishMag = Math.min(1, aMag);
     }
+
+    let mx = camF.x * inForward + camR.x * inRight;
+    let mz = camF.z * inForward + camR.z * inRight;
+    const rawLen = Math.hypot(mx, mz);
+    if (rawLen > 0.001) {
+      mx /= rawLen;
+      mz /= rawLen;
+    } else {
+      mx = 0;
+      mz = 0;
+      wishMag = 0;
+    }
+    const ml = wishMag;
     this.wishX = mx;
     this.wishZ = mz;
-    this.wishLen = ml > 0.001 ? 1 : 0;
+    this.wishLen = ml;
 
     let usedStamina = false;
     const h0 = terrainHeight(this.pos.x, this.pos.z);
     const swim = h0 < -0.9;
+    const climbForward = input.forward || (input.moveY ?? 0) > 0.25;
+    const climbBack = input.back || (input.moveY ?? 0) < -0.25;
 
     // Masuk mode panjat.
-    if (this.mode === 'ground' && this.wishLen > 0 && this.stamina > 0) {
+    if (this.mode === 'ground' && (climbForward || this.wishLen > 0.25) && this.stamina > 0) {
       const s = slopeAt(this.pos.x, this.pos.z);
       if (s.mag > CONFIG.climbMinSlope) {
         const ux = s.gx / s.mag;
@@ -756,6 +893,18 @@ export class Player {
       usedStamina = this.updateGround(dt, input, mx, mz, ml, swim);
     } else {
       usedStamina = this.updateAir(dt, input, mx, mz, ml);
+    }
+
+    // Dorongan langkah maju ringan untuk Basic Attack tahap 1 (Forward Lunge).
+    if (this.lungeT > 0 && this.mode !== 'climb' && this.dashT <= 0) {
+      this.lungeT = Math.max(0, this.lungeT - dt);
+      const f = this.fwd();
+      this.pos.x += f.x * 3.8 * dt;
+      this.pos.z += f.z * 3.8 * dt;
+      this.world.collide(this.pos, 0.45);
+      if (this.mode === 'ground') {
+        this.pos.y = this.surfaceY(this.pos.x, this.pos.z);
+      }
     }
 
     // Dash.
@@ -791,6 +940,12 @@ export class Player {
     }
 
     // Posisi dan arah karakter.
+    let dFace = this.facing - this.prevFacing;
+    dFace = Math.atan2(Math.sin(dFace), Math.cos(dFace));
+    const rawTurn = dt > 0 ? dFace / dt : 0;
+    this.turnVel += (rawTurn - this.turnVel) * Math.min(1, dt * 12);
+    this.prevFacing = this.facing;
+
     this.char.root.position.copy(this.pos);
     this.char.root.rotation.y = this.facing;
 
@@ -805,9 +960,14 @@ export class Player {
     const attackP = this.attackTimer >= 0 ? 1 - Math.max(0, this.attackTimer) / CONFIG.attackDur : -1;
     let castP = -1;
     if (this.castT >= 0) {
-      const dur = this.castKind === 'burst' ? 0.62 : 0.42;
+      const dur = this.castKind === 'burst' ? 0.72 : 0.42;
       castP = 1 - Math.max(0, this.castT) / dur;
     }
+    const speedRatio = Math.min(1, speed / CONFIG.runSpeed);
+    const dashP = this.dashT > 0 ? 1 - this.dashT / CONFIG.dashDur : -1;
+    const landP = this.landT > 0 ? 1 - this.landT / LAND_DUR : -1;
+    const hurtP = this.hurtT > 0 ? 1 - this.hurtT / HURT_DUR : -1;
+
     this.char.update(dt, {
       mode: animMode,
       t: time,
@@ -815,8 +975,25 @@ export class Player {
       attackIdx: this.attackIdx,
       castP,
       castKind: this.castKind,
-      climbDir: this.mode === 'climb' ? Math.round(input.forward ? 1 : 0) - Math.round(input.back ? 1 : 0) : 0,
+      climbDir: this.mode === 'climb' ? (climbForward ? 1 : 0) - (climbBack ? 1 : 0) : 0,
+      speedRatio,
+      turnVel: this.turnVel,
+      dashP,
+      landP,
+      hurtP,
     });
+
+    // Sword ribbon trail selama jendela ayunan aktif (termasuk putaran 360°, Skill E, & animasi Ulti).
+    const trailAttack =
+      attackP >= 0 &&
+      (this.attackIdx === 1 ? attackP >= 0.08 && attackP <= 0.86 : attackP >= 0.18 && attackP <= 0.72);
+    const trailSkill = this.castKind === 'skill' && castP >= 0.28 && castP <= 0.78;
+    const trailBurst = this.castKind === 'burst' && castP >= 0.12 && castP <= 0.85;
+    if (trailAttack || trailSkill || trailBurst) {
+      this.char.getSwordSegment(this.swordBase, this.swordTip);
+      this.swordTrail.push(this.swordBase, this.swordTip, ELEMENT_BY_ID[this.element].hex);
+    }
+    this.swordTrail.update(dt);
 
     // Langkah kaki.
     if (this.mode === 'ground' && speed > 0.6) {
@@ -825,7 +1002,7 @@ export class Player {
         this.stepT = speed > 6.2 ? 0.27 : 0.4;
         this.audio.play('step');
         if (speed > 6.2) {
-          this.fx.burst(new THREE.Vector3(this.pos.x, this.pos.y + 0.1, this.pos.z), 0xe8dcc0, 2, 0.8, 0.35, 0.18, 4, 0.2);
+          this.fx.dust(this.pos, 4, 0.35);
         }
       }
     } else {
@@ -906,8 +1083,10 @@ export class Player {
           this.vy = 0;
           this.hvx *= 0.5;
           this.hvz *= 0.5;
+          this.landT = LAND_DUR;
           this.audio.play('land');
           this.fx.ring(this.pos, 0xe8dcc0, 1.2, 0.3, 0.3, 0.4);
+          this.fx.dust(this.pos, 6, 0.5);
         }
         return true;
       }
@@ -937,8 +1116,10 @@ export class Player {
       this.mode = 'ground';
       this.grounded = true;
       if (impact > 4) {
+        this.landT = LAND_DUR;
         this.audio.play('land');
         this.fx.ring(this.pos, 0xe8dcc0, 1.4, 0.32, 0.3, 0.35);
+        this.fx.dust(this.pos, impact > 10 ? 9 : 6, 0.55);
       }
     }
     return false;
@@ -960,8 +1141,12 @@ export class Player {
     // Kiri-kanan mengikuti garis kontur.
     const sx = -uz;
     const sz = ux;
-    const up = (input.forward ? 1 : 0) - (input.back ? 1 : 0);
-    const side = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const pushUp = input.forward || (input.moveY ?? 0) > 0.25;
+    const pushDown = input.back || (input.moveY ?? 0) < -0.25;
+    const pushRight = input.right || (input.moveX ?? 0) > 0.25;
+    const pushLeft = input.left || (input.moveX ?? 0) < -0.25;
+    const up = (pushUp ? 1 : 0) - (pushDown ? 1 : 0);
+    const side = (pushRight ? 1 : 0) - (pushLeft ? 1 : 0);
     let mvx = ux * up + sx * side;
     let mvz = uz * up + sz * side;
     const ml = Math.hypot(mvx, mvz);

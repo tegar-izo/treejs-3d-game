@@ -38,6 +38,10 @@ export class UI {
   private elIcons = new Map<ElementId, HTMLDivElement>();
   private elCds = new Map<ElementId, HTMLDivElement>();
   private toastTimer = 0;
+  private ultiBannerTimer = 0;
+  private skillFxTimer = 0;
+  private skillPopTimer = 0;
+  private nudgeTimers = new Map<'skillE' | 'skillQ', number>();
   private promptEl = $('prompt');
   private numbersEl = $('numbers');
   private minimap = $('minimap') as HTMLCanvasElement;
@@ -49,7 +53,11 @@ export class UI {
   private proj = new THREE.Vector3();
   private lastRupie = -1;
   private floats: { el: HTMLDivElement; pos: THREE.Vector3; t: number; dur: number; dx: number; big: boolean }[] = [];
+  private lastPromptText: string | null = null;
+  private lastJumpInAir: boolean | null = null;
 
+  touchMode = false;
+  onPromptTap: () => void = () => {};
   onTeleportPick: (id: string) => void = () => {};
   private teleportOpen = false;
 
@@ -60,6 +68,14 @@ export class UI {
     this.mapBg.height = 180;
     this.buildMinimapBg();
     this.buildElements();
+    this.promptEl.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      this.onPromptTap();
+    });
+    $('teleport').addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+    });
   }
 
   private buildElements(): void {
@@ -70,15 +86,107 @@ export class UI {
       b.style.setProperty('--c', def.css);
       b.title = `${def.name} (${i + 1})`;
       b.innerHTML = `<span class="keynum">${i + 1}</span><span class="g">${def.glyph}</span><div class="cd"></div><div class="nm">${def.name} — ${def.skillName}</div>`;
+      let lastDown = 0;
+      b.addEventListener('pointerdown', (ev) => {
+        ev.stopPropagation();
+        ev.preventDefault();
+        lastDown = performance.now();
+        this.onPickElement(def.id);
+      });
       b.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        const fn = (this as unknown as { onPickElement?: (el: ElementId) => void }).onPickElement;
-        fn?.(def.id);
+        if (performance.now() - lastDown < 500) return;
+        this.onPickElement(def.id);
       });
       wrap.appendChild(b);
       this.elIcons.set(def.id, b);
       this.elCds.set(def.id, b.querySelector('.cd') as HTMLDivElement);
     });
+  }
+
+  setTouchMode(on: boolean): void {
+    this.touchMode = on;
+    document.body.classList.toggle('touch-on', on);
+    if (this.lastPromptText) {
+      this.renderPrompt(this.lastPromptText);
+    }
+  }
+
+  setJumpLabel(inAir: boolean): void {
+    if (this.lastJumpInAir === inAir) return;
+    this.lastJumpInAir = inAir;
+    const lbl = document.getElementById('btnJumpLbl');
+    if (lbl) lbl.textContent = inAir ? 'Meluncur' : 'Lompat';
+    const btn = document.getElementById('btnJump');
+    if (btn) btn.setAttribute('aria-label', inAir ? 'Meluncur' : 'Lompat');
+  }
+
+  showUltiBanner(elemName: string, burstName: string, cssColor: string): void {
+    const banner = $('ultibanner');
+    banner.style.setProperty('--ulti-c', cssColor);
+    $('ultielem').textContent = elemName.toUpperCase();
+    $('ultititle').textContent = burstName.toUpperCase();
+    banner.classList.remove('hidden', 'play');
+    void banner.offsetWidth;
+    banner.classList.add('play');
+    window.clearTimeout(this.ultiBannerTimer);
+    this.ultiBannerTimer = window.setTimeout(() => {
+      banner.classList.add('hidden');
+      banner.classList.remove('play');
+    }, 950);
+  }
+
+  showSkillFx(elemName: string, skillName: string, cssColor: string): void {
+    const fx = $('skillfx');
+    fx.style.setProperty('--skill-c', cssColor);
+    $('skillfxname').textContent = `${elemName} · ${skillName}`;
+    fx.classList.remove('hidden', 'play');
+    void fx.offsetWidth;
+    fx.classList.add('play');
+    window.clearTimeout(this.skillFxTimer);
+    this.skillFxTimer = window.setTimeout(() => {
+      fx.classList.add('hidden');
+      fx.classList.remove('play');
+    }, 600);
+
+    const btnE = $('skillE');
+    btnE.classList.remove('cast-pop');
+    void btnE.offsetWidth;
+    btnE.classList.add('cast-pop');
+    window.clearTimeout(this.skillPopTimer);
+    this.skillPopTimer = window.setTimeout(() => {
+      btnE.classList.remove('cast-pop');
+    }, 400);
+  }
+
+  nudgeSkill(id: 'skillE' | 'skillQ'): void {
+    const el = $(id);
+    el.classList.remove('shake');
+    void el.offsetWidth;
+    el.classList.add('shake');
+    const prev = this.nudgeTimers.get(id);
+    if (prev !== undefined) window.clearTimeout(prev);
+    const tid = window.setTimeout(() => {
+      el.classList.remove('shake');
+      this.nudgeTimers.delete(id);
+    }, 380);
+    this.nudgeTimers.set(id, tid);
+  }
+
+  setSprintActive(on: boolean): void {
+    const btn = document.getElementById('btnSprint');
+    if (!btn) return;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  setMusicMuted(muted: boolean): void {
+    const btn = document.getElementById('btnMusicHud');
+    if (!btn) return;
+    btn.classList.toggle('muted', muted);
+    btn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    btn.setAttribute('aria-label', muted ? 'Musik Mati' : 'Musik');
+    btn.textContent = '♪';
   }
 
   onPickElement: (el: ElementId) => void = () => {};
@@ -169,15 +277,27 @@ export class UI {
     this.toastTimer = window.setTimeout(() => t.classList.remove('show'), 3200);
   }
 
+  private renderPrompt(text: string): void {
+    const badge = this.touchMode ? 'TAP' : 'F';
+    this.promptEl.dataset.text = text;
+    this.promptEl.dataset.mode = badge;
+    this.promptEl.innerHTML = '';
+    const b = document.createElement('b');
+    b.textContent = badge;
+    this.promptEl.appendChild(b);
+    this.promptEl.appendChild(document.createTextNode(text));
+  }
+
   setPrompt(text: string | null): void {
+    this.lastPromptText = text;
     if (!text) {
       this.promptEl.classList.add('hidden');
       return;
     }
     this.promptEl.classList.remove('hidden');
-    if (this.promptEl.dataset.text !== text) {
-      this.promptEl.dataset.text = text;
-      this.promptEl.innerHTML = `<b>F</b>${text}`;
+    const badge = this.touchMode ? 'TAP' : 'F';
+    if (this.promptEl.dataset.text !== text || this.promptEl.dataset.mode !== badge) {
+      this.renderPrompt(text);
     }
   }
 
@@ -342,6 +462,7 @@ export class UI {
     cdE.style.display = eRatio > 0 ? 'block' : 'none';
     cdE.style.background = `conic-gradient(rgba(8,10,18,0.78) ${eRatio * 360}deg, transparent 0deg)`;
     $('skillQfill').style.height = `${Math.max(0, Math.min(100, f.energy))}%`;
+    $('skillQpct').textContent = f.energy >= 100 ? 'SIAP' : `${Math.floor(Math.max(0, f.energy))}%`;
     sQ.classList.toggle('ready', f.energy >= 100);
     sQ.style.opacity = f.energy >= 100 ? '1' : '0.72';
 

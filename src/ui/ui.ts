@@ -18,6 +18,9 @@ export interface HudFrame {
   maxStamina: number;
   rupie: number;
   dead: boolean;
+  shards?: Record<ElementId, number>;
+  gemaActive?: boolean;
+  retakActive?: boolean;
 }
 
 export interface MinimapState {
@@ -39,6 +42,7 @@ function $(id: string): HTMLElement {
 export class UI {
   private elIcons = new Map<ElementId, HTMLDivElement>();
   private elCds = new Map<ElementId, HTMLDivElement>();
+  private elShards = new Map<ElementId, HTMLDivElement>();
   private toastTimer = 0;
   private ultiBannerTimer = 0;
   private bossBannerTimer = 0;
@@ -88,7 +92,7 @@ export class UI {
       b.className = 'el';
       b.style.setProperty('--c', def.css);
       b.title = `${def.name} (${i + 1})`;
-      b.innerHTML = `<span class="keynum">${i + 1}</span><span class="g">${def.glyph}</span><div class="cd"></div><div class="nm">${def.name} — ${def.skillName}</div>`;
+      b.innerHTML = `<span class="keynum">${i + 1}</span><span class="g">${def.glyph}</span><div class="cd"></div><div class="shard">0</div><div class="nm">${def.name} — ${def.skillName}</div>`;
       let lastDown = 0;
       b.addEventListener('pointerdown', (ev) => {
         ev.stopPropagation();
@@ -104,6 +108,7 @@ export class UI {
       wrap.appendChild(b);
       this.elIcons.set(def.id, b);
       this.elCds.set(def.id, b.querySelector('.cd') as HTMLDivElement);
+      this.elShards.set(def.id, b.querySelector('.shard') as HTMLDivElement);
     });
   }
 
@@ -448,6 +453,12 @@ export class UI {
       const cd = this.elCds.get(def.id)!;
       const pct = f.switchCd > 0 ? (f.switchCd / CONFIG.switchCooldown) * 100 : 0;
       cd.style.height = `${pct}%`;
+      const sh = this.elShards.get(def.id);
+      if (sh) {
+        const n = f.shards ? (f.shards[def.id] ?? 0) : 0;
+        sh.textContent = String(n);
+        sh.classList.toggle('full', n >= 5);
+      }
     }
 
     // Skill E & Q.

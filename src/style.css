@@ -186,6 +186,23 @@ button,
   z-index: 1;
 }
 
+.el .shard {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 6px;
+  padding: 0 3px;
+  z-index: 2;
+}
+
+.el .shard.full {
+  color: #ffe08a;
+}
+
 .el .nm {
   position: absolute;
   right: 56px;

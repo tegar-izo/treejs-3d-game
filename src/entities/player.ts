@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Character, type AnimMode } from './character';
-import { CONFIG, ELEMENT_BY_ID, type ElementId } from '../core/config';
+import { CONFIG, ELEMENT_BY_ID, ELEMENT_ORDER, type ElementId } from '../core/config';
+import { SaptarasaAttunement } from '../systems/saptarasa';
 import { terrainHeight, slopeAt, WATER_LEVEL } from '../terrain/terrain';
 import type { EnemyManager, Enemy, CombatHooks } from './enemies';
 import { SwordTrail, type FX } from '../systems/fx';
@@ -34,6 +35,8 @@ export class Player {
   energy = 0;
   rupie = 0;
   element: ElementId = CONFIG.startElement;
+  attunement = new SaptarasaAttunement(ELEMENT_ORDER);
+  gameTime = 0;
   alive = true;
   deathT = 0;
   switchCd = 0;
@@ -229,6 +232,13 @@ export class Player {
     this.hooks.onSkillStart?.(def.name, def.skillName, def.css, def.hex);
     this.hooks.shake(0.22);
     this.hooks.onCombatEvent?.();
+    this.attunement.setNow(this.gameTime);
+    const rh = this.attunement.onSkill(this.element);
+    if (rh.retak) {
+      this.enemies.setRetakMultiplier(rh.multiplier, 1.5);
+      this.fx.ring(this.pos, def.hex, 2.6, 0.55);
+      this.hooks.toast('Retak Harmoni!');
+    }
     this.doSkill(this.element);
   }
 
@@ -254,6 +264,8 @@ export class Player {
     this.fx.flash(this.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), def.hex, 2.4, 0.4);
     this.hooks.onUltiStart?.(def.name, def.burstName, def.css);
     this.hooks.onCombatEvent?.();
+    this.attunement.setNow(this.gameTime);
+    this.attunement.onBurst(this.element);
     this.pendingBurstEl = this.element;
     this.pendingBurstT = 0.32;
   }
@@ -284,13 +296,17 @@ export class Player {
   switchElement(el: ElementId): void {
     if (!this.alive || el === this.element) return;
     if (this.switchCd > 0) return;
+    const prev = this.element;
     this.element = el;
-    this.switchCd = CONFIG.switchCooldown;
+    this.switchCd = CONFIG.sharedSwitchCd;
+    this.attunement.setNow(this.gameTime);
+    this.attunement.onSwitch(prev, el);
     this.char.setAccent(ELEMENT_BY_ID[el].hex);
     this.audio.play('switch');
     const def = ELEMENT_BY_ID[el];
-    this.fx.ring(this.pos, def.hex, 1.8, 0.4, 0.28, 0.3);
-    this.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1.1, 0)), def.hex, 12, 3.5, 0.5, 0.26, 2, 0.2);
+    // Gema Selaras: aura ringan 0.6s di area sekitar.
+    this.fx.ring(this.pos, def.hex, 2.0, 0.6, 0.28, 0.3);
+    this.fx.burst(this.pos.clone().add(new THREE.Vector3(0, 1.1, 0)), def.hex, 14, 3.8, 0.55, 0.28, 2, 0.2);
   }
 
   takeDamage(amount: number, fromX: number, fromZ: number): void {
@@ -753,6 +769,9 @@ export class Player {
   // ---------- Update utama ----------
 
   update(dt: number, input: PlayerInput, time: number): void {
+    this.gameTime = time;
+    this.attunement.setNow(time);
+    this.attunement.update(dt);
     // Timer.
     if (this.switchCd > 0) this.switchCd = Math.max(0, this.switchCd - dt);
     if (this.skillCd > 0) this.skillCd = Math.max(0, this.skillCd - dt);

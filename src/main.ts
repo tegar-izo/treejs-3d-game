@@ -977,6 +977,9 @@ function frame(now: number): void {
     maxStamina: CONFIG.maxStamina,
     rupie: player.rupie,
     dead: !player.alive && mode !== 'start',
+    shards: player.attunement.snapshot().shards,
+    gemaActive: player.attunement.gemaActive(),
+    retakActive: player.attunement.retakActive(),
   }, dt);
 
   const boss = enemies.boss;

@@ -2,7 +2,12 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#1a2c4a" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1730" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Pulau Angin</title>
     <link rel="icon" href="data:," />
   </head>
@@ -11,6 +16,11 @@
 
     <div id="ui">
       <canvas id="minimap" width="180" height="180"></canvas>
+      <div id="topbtns">
+        <button id="btnPauseHud" type="button" aria-label="Jeda">⏸</button>
+        <button id="btnMusicHud" type="button" aria-label="Musik" aria-pressed="false">♪</button>
+        <button id="btnFsHud" type="button" aria-label="Layar Penuh">⛶</button>
+      </div>
       <div id="rupie"><span class="coin">R</span><span id="rupieval">0</span><span class="rupielabel">Rupie</span></div>
       <div id="netstat">Multiplayer: offline</div>
       <div id="bossbar" class="hidden">
@@ -23,18 +33,47 @@
       <div id="elements"></div>
 
       <div id="skills">
-        <div class="skill" id="skillE">
-          <div class="cd" id="skillEcd"></div>
-          <div class="glyph" id="skillEglyph">An</div>
-          <div class="key">E</div>
-          <div class="label" id="skillElabel">Pusaran Angin</div>
+        <button type="button" class="skill" id="skillE" aria-label="Skill Elemen">
+          <span class="cd" id="skillEcd"></span>
+          <span class="glyph" id="skillEglyph">An</span>
+          <span class="key">E</span>
+          <span class="label" id="skillElabel">Pusaran Angin</span>
+        </button>
+        <button type="button" class="skill" id="skillQ" aria-label="Ulti">
+          <span class="fill" id="skillQfill"></span>
+          <span class="cd" id="skillQcd"></span>
+          <span class="glyph" id="skillQglyph">An</span>
+          <span class="pct" id="skillQpct">0%</span>
+          <span class="key">Q</span>
+          <span class="label" id="skillQlabel">Topan Besar</span>
+        </button>
+      </div>
+
+      <div id="touchcontrols">
+        <div id="joyzone">
+          <div id="joybase"><div id="joyknob"></div></div>
         </div>
-        <div class="skill" id="skillQ">
-          <div class="fill" id="skillQfill"></div>
-          <div class="cd" id="skillQcd"></div>
-          <div class="glyph" id="skillQglyph">An</div>
-          <div class="key">Q</div>
-          <div class="label" id="skillQlabel">Topan Besar</div>
+        <div id="actionbtns">
+          <button id="btnAttack" type="button" aria-label="Serang"><span class="ico">⚔</span><span class="lbl">Serang</span></button>
+          <button id="btnJump" type="button" aria-label="Lompat"><span class="ico">▲</span><span class="lbl" id="btnJumpLbl">Lompat</span></button>
+          <button id="btnDash" type="button" aria-label="Dash"><span class="ico">»</span><span class="lbl">Dash</span></button>
+          <button id="btnSprint" type="button" aria-label="Lari" aria-pressed="false"><span class="ico">⚡</span><span class="lbl">Lari</span></button>
+        </div>
+      </div>
+
+      <div id="ultibanner" class="hidden">
+        <div class="ulti-vignette"></div>
+        <div class="ulti-ribbon">
+          <div class="ulti-elem" id="ultielem">ANGIN</div>
+          <div class="ulti-title" id="ultititle">TOPAN BESAR</div>
+        </div>
+      </div>
+
+      <div id="skillfx" class="hidden">
+        <div class="skillfx-edge"></div>
+        <div class="skillfx-pill">
+          <span class="skillfx-dot">✦</span>
+          <span id="skillfxname">Pusaran Angin</span>
         </div>
       </div>
 
@@ -52,13 +91,13 @@
       <div id="dialog" class="panel hidden">
         <div class="ptitle" id="dialogname">Penduduk</div>
         <p id="dialogtext"></p>
-        <div class="phint">Tekan F atau klik untuk lanjut</div>
+        <div class="phint">Tekan F, klik, atau ketuk untuk lanjut</div>
       </div>
 
       <div id="teleport" class="panel hidden">
         <div class="ptitle">Pilih Titik Teleport</div>
         <div id="teleportlist"></div>
-        <div class="phint">Klik tujuan, atau tekan Esc untuk batal</div>
+        <div class="phint">Pilih tujuan, atau tekan Esc untuk batal</div>
       </div>
 
       <div id="dead" class="hidden">Kau tumbang…</div>
@@ -70,11 +109,11 @@
           <p class="sub">Jelajahi pulau, kuasai tujuh elemen, kalahkan Golem Batu di reruntuhan.</p>
           <div class="namebox">
             <label for="playername">Nama pemain</label>
-            <input id="playername" type="text" maxlength="14" placeholder="Petualang" autocomplete="off" spellcheck="false" />
+            <input id="playername" type="text" maxlength="14" placeholder="Petualang" autocomplete="off" spellcheck="false" enterkeyhint="done" autocapitalize="words" />
           </div>
           <div class="buttons">
-            <button id="btnContinue" class="hidden">Lanjutkan</button>
-            <button id="btnNew">Mulai Baru</button>
+            <button id="btnContinue" type="button" class="hidden">Lanjutkan</button>
+            <button id="btnNew" type="button">Mulai Baru</button>
           </div>
           <div class="controls">
             <div><b>WASD</b> jalan</div>
@@ -88,6 +127,7 @@
             <div><b>F</b> bicara / teleport</div>
             <div><b>1–7</b> atau klik ikon ganti elemen</div>
             <div><b>Esc</b> jeda</div>
+            <div><b>HP / Sentuh</b> joystick kiri jalan, geser layar kanan putar kamera, tombol <b>Lari</b> (toggle) &amp; <b>Dash</b> terpisah, ketuk Serang / Skill / Ulti</div>
             <div><b>Multiplayer WiFi</b> jalankan <i>npm run host</i>, lalu buka alamat LAN di perangkat lain</div>
           </div>
           <div class="loadhint" id="loadhint"></div>
@@ -98,14 +138,23 @@
         <div class="card">
           <h2>Jeda</h2>
           <div class="buttons">
-            <button id="btnResume">Lanjut</button>
-            <button id="btnReset" class="danger">Hapus Simpanan</button>
+            <button id="btnResume" type="button">Lanjut</button>
+            <button id="btnReset" type="button" class="danger">Hapus Simpanan</button>
+          </div>
+          <div class="settingrow">
+            <label for="exposureSlider">Kecerahan <span id="exposureVal">72%</span></label>
+            <input id="exposureSlider" type="range" min="0.50" max="1.00" step="0.02" value="0.72" />
+          </div>
+          <div class="settingrow">
+            <label for="musicSlider">Volume Musik <span id="musicVal">55%</span></label>
+            <input id="musicSlider" type="range" min="0" max="100" step="1" value="55" />
           </div>
           <div class="controls">
             <div><b>WASD</b> jalan · <b>Shift</b> lari · <b>Space</b> lompat / meluncur</div>
             <div><b>W</b> di tebing memanjat · <b>Klik kanan</b> dash</div>
             <div><b>Klik kiri</b> serangan · <b>E</b> skill · <b>Q</b> burst · <b>F</b> interaksi</div>
-            <div><b>1–7</b> atau klik ikon kanan atas untuk ganti elemen</div>
+            <div><b>1–7</b> atau ketuk ikon kanan atas untuk ganti elemen</div>
+            <div><b>HP / Sentuh</b> joystick kiri jalan · geser kanan putar kamera · tombol <b>Lari</b> (toggle) &amp; <b>Dash</b> terpisah · aksi &amp; skill</div>
           </div>
         </div>
       </div>

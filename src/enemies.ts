@@ -4,7 +4,7 @@ import { CONFIG, ELEMENT_BY_ID, type ElementId } from './config';
 import type { FX } from './fx';
 import type { World } from './world';
 import type { SFX } from './audio';
-import { tex } from './textures';
+import { pbrTex } from './textures';
 
 export type EnemyType = 'slime' | 'goblin' | 'boss';
 export type DamageSource = 'attack' | 'skill' | 'burst' | 'reaction' | 'burn';
@@ -16,9 +16,15 @@ export interface CombatHooks {
   healPlayer(amount: number): void;
   addEnergy(amount: number): void;
   shake(amount: number): void;
+  hitStop?: (sec: number) => void;
   onBossDefeated(): void;
   addRupie(amount: number, pos?: THREE.Vector3): void;
   playerPos(): THREE.Vector3;
+  onUltiStart?: (elemName: string, burstName: string, css: string) => void;
+  onSkillStart?: (elemName: string, skillName: string, css: string, hex: number) => void;
+  onDashFx?: () => void;
+  onSkillFeedback?: (id: 'skillE' | 'skillQ', msg: string) => void;
+  onCombatEvent?: () => void;
 }
 
 export interface Enemy {
@@ -27,8 +33,12 @@ export interface Enemy {
   name: string;
   group: THREE.Group;
   visual: THREE.Group;
+  torso: THREE.Group | null;
   armR: THREE.Group | null;
   armL: THREE.Group | null;
+  legL: THREE.Group | null;
+  legR: THREE.Group | null;
+  emissiveMats?: THREE.MeshStandardMaterial[];
   pos: THREE.Vector3;
   home: THREE.Vector3;
   hp: number;
@@ -56,6 +66,9 @@ export interface Enemy {
   phase: number;
   baseY: number;
   facing: number;
+  landSquash: number;
+  stepPhase: number;
+  lastStepSign: number;
 }
 
 export interface Zone {
@@ -121,12 +134,38 @@ function reactionKey(a: ElementId, b: ElementId): string {
   return [a, b].sort().join('+');
 }
 
-function lam(color: number): THREE.MeshLambertMaterial {
-  return new THREE.MeshLambertMaterial({ color, flatShading: true });
+function pbr(
+  color: number,
+  roughness = 0.78,
+  metalness = 0.04,
+  extra: Partial<THREE.MeshStandardMaterialParameters> = {},
+): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
 }
 
-function lamT(color: number, map: THREE.Texture): THREE.MeshLambertMaterial {
-  return new THREE.MeshLambertMaterial({ color, flatShading: true, map });
+function pbrT(
+  color: number,
+  name: 'terrain' | 'stone' | 'bark' | 'roof' | 'plaster',
+  rx = 1,
+  ry = 1,
+  roughness = 0.86,
+  metalness = 0.04,
+  normalScale = 0.85,
+): THREE.MeshStandardMaterial {
+  const t = pbrTex(name, rx, ry);
+  return new THREE.MeshStandardMaterial({
+    color,
+    map: t.map,
+    normalMap: t.normalMap,
+    roughnessMap: t.roughnessMap,
+    roughness,
+    metalness,
+    normalScale: new THREE.Vector2(normalScale, normalScale),
+  });
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * Math.min(1, t);
 }
 
 /** Balok meruncing: lebar/tebal atas dan bawah berbeda. */
@@ -153,7 +192,7 @@ function cyl(rt: number, rb: number, h: number, sides: number, mat: THREE.Materi
 }
 
 function ico(r: number, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), mat);
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), mat);
   m.position.set(x, y, z);
   m.castShadow = true;
   return m;
@@ -183,45 +222,79 @@ export class EnemyManager {
     const group = new THREE.Group();
     const visual = new THREE.Group();
     group.add(visual);
-    const bodyMat = new THREE.MeshLambertMaterial({ color, flatShading: true, transparent: true, opacity: 0.94 });
-    const dark = lam(0x22222e);
-    const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 1), bodyMat);
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.14,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    });
+    const coreMat = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 0.28,
+      roughness: 0.42,
+      metalness: 0.02,
+    });
+    const dark = pbr(0x1f222e, 0.25, 0.1);
+    const leafMat = pbr(0x4c8f56, 0.65, 0.02);
+
+    // Inti lembut di dalam jeli.
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), coreMat);
+    core.scale.set(1, 0.82, 1);
+    core.position.y = 0.44;
+    core.renderOrder = 1;
+    visual.add(core);
+
+    // Lapisan jeli luar halus & glossy (icosahedron detail 2).
+    const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 2), bodyMat);
     body.scale.set(1, 0.78, 1);
     body.position.y = 0.46;
     body.castShadow = true;
+    body.renderOrder = 2;
     visual.add(body);
+
     // Tetesan lendir di kedua sisi.
     for (const sx of [-1, 1]) {
-      const drip = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), bodyMat);
+      const drip = new THREE.Mesh(new THREE.IcosahedronGeometry(0.19, 2), bodyMat);
       drip.scale.set(0.9, 0.75, 0.9);
       drip.position.set(sx * 0.46, 0.2, 0.05);
       drip.castShadow = true;
+      drip.renderOrder = 2;
       visual.add(drip);
     }
-    // Kilau di atas kepala.
+
+    // Kilau lembut di atas kepala.
     const shine = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.11, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }),
+      new THREE.SphereGeometry(0.11, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }),
     );
     shine.scale.set(1.3, 0.45, 1);
-    shine.position.set(-0.2, 0.9, 0.18);
+    shine.position.set(-0.2, 0.88, 0.18);
     shine.rotation.y = 0.5;
+    shine.renderOrder = 3;
     visual.add(shine);
+
     for (const sx of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.05), dark);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), dark);
+      eye.scale.set(0.85, 1.15, 0.5);
       eye.position.set(sx * 0.2, 0.55, 0.5);
+      eye.renderOrder = 3;
       visual.add(eye);
     }
     // Mulut kecil.
     const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), dark);
     mouth.position.set(0, 0.38, 0.53);
+    mouth.renderOrder = 3;
     visual.add(mouth);
+
     // Dua daun di kepala.
     for (const [sx, rot] of [
       [0.1, -0.5],
       [-0.08, 0.55],
     ] as [number, number][]) {
-      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.36, 4), lam(0x4c8f56));
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.36, 8), leafMat);
       leaf.position.set(sx, 1.0, -0.05);
       leaf.rotation.z = rot;
       leaf.castShadow = true;
@@ -230,95 +303,179 @@ export class EnemyManager {
     return { group, visual };
   }
 
-  private makeGoblin(): { group: THREE.Group; visual: THREE.Group; armR: THREE.Group } {
+  private makeGoblin(): {
+    group: THREE.Group;
+    visual: THREE.Group;
+    torso: THREE.Group;
+    armR: THREE.Group;
+    armL: THREE.Group;
+    legL: THREE.Group;
+    legR: THREE.Group;
+  } {
     const group = new THREE.Group();
     const visual = new THREE.Group();
     group.add(visual);
-    const skin = lam(0x86a055);
-    const skinShade = lam(0x6f8a45);
-    const cloth = lamT(0x8a6a4a, tex('grain'));
-    const dark = lam(0x4a3d30);
-    const leather = lamT(0x5c4630, tex('bark'));
-    const eyeMat = lam(0x2a2a2a);
-    // Badan: bidang dada lebih lebar dari pinggang.
-    visual.add(taperBox(0.68, 0.5, 0.72, 0.46, 0.4, cloth, 0, 0.96, 0));
-    visual.add(taperBox(0.56, 0.54, 0.08, 0.43, 0.42, dark, 0, 0.66, 0));
+
+    const skin = pbr(0x86a055, 0.72, 0.02);
+    const skinShade = pbr(0x6f8a45, 0.74, 0.02);
+    const cloth = pbr(0x8a6a4a, 0.88, 0.02);
+    const dark = pbr(0x4a3d30, 0.86, 0.02);
+    const leather = pbrT(0x6e5339, 'bark', 1, 1, 0.84, 0.04, 0.85);
+    const clubStone = pbrT(0x8a8278, 'stone', 1, 1, 0.88, 0.05, 1.0);
+    const maskMat = pbr(0xf0e6cf, 0.55, 0.04);
+    const eyeMat = pbr(0x222226, 0.22, 0.1);
+
+    // Kaki terartikulasi (pinggul di y = 0.62).
+    const makeLeg = (sx: number): THREE.Group => {
+      const leg = new THREE.Group();
+      leg.position.set(sx * 0.17, 0.62, 0);
+      leg.add(cyl(0.1, 0.085, 0.54, 10, dark, 0, -0.27, 0));
+      leg.add(taperBox(0.2, 0.22, 0.14, 0.24, 0.32, leather, 0, -0.55, 0.04));
+      return leg;
+    };
+    const legL = makeLeg(-1);
+    const legR = makeLeg(1);
+    visual.add(legL, legR);
+
+    // Torso terartikulasi (pinggang di y = 0.62) memuat dada, kepala, dan kedua lengan.
+    const torso = new THREE.Group();
+    torso.position.set(0, 0.62, 0);
+    visual.add(torso);
+
+    torso.add(taperBox(0.68, 0.5, 0.72, 0.46, 0.4, cloth, 0, 0.34, 0));
+    torso.add(taperBox(0.56, 0.54, 0.09, 0.43, 0.42, leather, 0, 0.04, 0));
+
     // Kepala meruncing ke dagu.
-    visual.add(taperBox(0.48, 0.4, 0.42, 0.44, 0.4, skin, 0, 1.54, 0));
-    const mask = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.18, 0.06), lam(0xf0e6cf));
-    mask.position.set(0, 1.56, 0.21);
-    visual.add(mask);
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 4), skinShade);
-    nose.position.set(0, 1.47, 0.25);
+    torso.add(taperBox(0.48, 0.4, 0.42, 0.44, 0.4, skin, 0, 0.92, 0));
+    const mask = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.18, 0.06), maskMat);
+    mask.position.set(0, 0.94, 0.21);
+    mask.castShadow = true;
+    torso.add(mask);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 8), skinShade);
+    nose.position.set(0, 0.85, 0.25);
     nose.rotation.x = Math.PI / 2;
-    visual.add(nose);
+    torso.add(nose);
     for (const sx of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 0.03), eyeMat);
-      eye.position.set(sx * 0.13, 1.58, 0.235);
-      visual.add(eye);
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.36, 4), skin);
-      ear.position.set(sx * 0.34, 1.62, -0.02);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+      eye.position.set(sx * 0.13, 0.96, 0.235);
+      torso.add(eye);
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.36, 8), skin);
+      ear.position.set(sx * 0.34, 1.0, -0.02);
       ear.rotation.z = -sx * 1.25;
       ear.rotation.y = sx * 0.4;
       ear.castShadow = true;
-      visual.add(ear);
+      torso.add(ear);
     }
-    // Kaki: betis ramping dan sepatu.
-    for (const sx of [-1, 1]) {
-      visual.add(cyl(0.1, 0.085, 0.6, 6, dark, sx * 0.17, 0.3, 0));
-      visual.add(taperBox(0.2, 0.22, 0.14, 0.24, 0.32, leather, sx * 0.17, 0.07, 0.04));
-    }
-    // Lengan kiri.
-    visual.add(cyl(0.09, 0.08, 0.62, 6, skin, -0.44, 1.0, 0));
-    visual.add(ico(0.09, skin, -0.45, 0.66, 0));
-    // Lengan kanan pemegang pentungan.
+
+    // Lengan kiri terartikulasi.
+    const armL = new THREE.Group();
+    armL.position.set(-0.44, 0.66, 0);
+    armL.add(cyl(0.09, 0.08, 0.6, 10, skin, 0, -0.3, 0));
+    armL.add(ico(0.09, skin, 0, -0.62, 0));
+    torso.add(armL);
+
+    // Lengan kanan pemegang pentungan kayu + kepala batu PBR.
     const armR = new THREE.Group();
-    armR.position.set(0.44, 1.28, 0);
-    armR.add(cyl(0.095, 0.08, 0.62, 6, skin, 0, -0.3, 0));
-    armR.add(ico(0.09, skin, 0, -0.64, 0));
-    armR.add(taperBox(0.13, 0.2, 0.95, 0.13, 0.2, leather, 0, -1.05, 0));
-    const clubHead = new THREE.Mesh(new THREE.DodecahedronGeometry(0.3, 0), lamT(0x7a5636, tex('grain')));
-    clubHead.position.y = -1.55;
+    armR.position.set(0.44, 0.66, 0);
+    armR.add(cyl(0.095, 0.08, 0.6, 10, skin, 0, -0.3, 0));
+    armR.add(ico(0.09, skin, 0, -0.62, 0));
+    armR.add(taperBox(0.13, 0.2, 0.95, 0.13, 0.2, leather, 0, -1.03, 0));
+    const clubHead = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), clubStone);
+    clubHead.position.y = -1.53;
     clubHead.castShadow = true;
     armR.add(clubHead);
     armR.rotation.x = -0.25;
-    visual.add(armR);
-    return { group, visual, armR };
+    torso.add(armR);
+
+    return { group, visual, torso, armR, armL, legL, legR };
   }
 
-  private makeGolem(): { group: THREE.Group; visual: THREE.Group; armR: THREE.Group; armL: THREE.Group } {
+  private makeGolem(): {
+    group: THREE.Group;
+    visual: THREE.Group;
+    torso: THREE.Group;
+    armR: THREE.Group;
+    armL: THREE.Group;
+    legL: THREE.Group;
+    legR: THREE.Group;
+    emissiveMats: THREE.MeshStandardMaterial[];
+  } {
     const group = new THREE.Group();
     const visual = new THREE.Group();
     group.add(visual);
-    const stone = lamT(0x8f8a80, tex('grain'));
-    const stoneDark = lamT(0x6f6b63, tex('grain'));
-    const stoneLight = lamT(0xa9a399, tex('grain'));
-    const eyeMat = new THREE.MeshLambertMaterial({ color: 0xffc46b, emissive: 0xff9a2f, emissiveIntensity: 1.6 });
-    // Badan: bahu lebar, pinggang sempit.
-    const torso = taperBox(3.4, 2.5, 2.6, 2.3, 1.9, stone, 0, 3.3, 0);
-    torso.receiveShadow = true;
+
+    const stone = pbrT(0x969086, 'stone', 1, 1, 0.88, 0.06, 1.0);
+    const stoneDark = pbrT(0x706c64, 'stone', 1, 1, 0.92, 0.06, 1.05);
+    const stoneLight = pbrT(0xb2aca1, 'stone', 1, 1, 0.84, 0.06, 0.9);
+    const mossMat = pbr(0x568f4c, 0.92, 0.02);
+    const eyeMat = new THREE.MeshStandardMaterial({
+      color: 0xffd07a,
+      emissive: 0xff8c1a,
+      emissiveIntensity: 1.8,
+      roughness: 0.25,
+      metalness: 0.1,
+    });
+    const crystalMat = new THREE.MeshStandardMaterial({
+      color: 0xffb854,
+      emissive: 0xe06010,
+      emissiveIntensity: 1.4,
+      roughness: 0.2,
+      metalness: 0.18,
+    });
+
+    // Kaki terartikulasi (pinggul di y = 2.0).
+    const makeLeg = (sx: number): THREE.Group => {
+      const leg = new THREE.Group();
+      leg.position.set(sx * 0.9, 2.0, 0);
+      const thigh = taperBox(1.4, 1.15, 2.0, 1.45, 1.25, stoneDark, 0, -1.0, 0);
+      thigh.receiveShadow = true;
+      leg.add(thigh);
+      const foot = taperBox(1.5, 1.7, 0.72, 2.1, 2.25, stone, 0, -1.64, 0.2);
+      foot.receiveShadow = true;
+      leg.add(foot);
+      return leg;
+    };
+    const legL = makeLeg(-1);
+    const legR = makeLeg(1);
+    visual.add(legL, legR);
+
+    // Torso terartikulasi (pinggang di y = 2.0).
+    const torso = new THREE.Group();
+    torso.position.set(0, 2.0, 0);
     visual.add(torso);
+
+    // Badan: bahu lebar, pinggang sempit.
+    const chest = taperBox(3.4, 2.5, 2.6, 2.3, 1.9, stone, 0, 1.3, 0);
+    chest.receiveShadow = true;
+    torso.add(chest);
     // Pelat dada.
-    visual.add(taperBox(2.3, 1.6, 1.4, 0.5, 0.4, stoneLight, 0, 3.55, 0.95));
-    // Lumut di bahu kiri.
-    const moss = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), lam(0x5f9a55));
-    moss.scale.set(1.5, 0.3, 1.2);
-    moss.position.set(-0.8, 4.62, -0.2);
-    visual.add(moss);
+    torso.add(taperBox(2.3, 1.6, 1.4, 0.5, 0.4, stoneLight, 0, 1.55, 0.95));
+    // Lumut di bahu kiri & punggung.
+    const moss = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), mossMat);
+    moss.scale.set(1.5, 0.32, 1.2);
+    moss.position.set(-0.85, 2.62, -0.15);
+    moss.castShadow = true;
+    torso.add(moss);
+    const moss2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.4, 1), mossMat);
+    moss2.scale.set(1.3, 0.28, 1.1);
+    moss2.position.set(0.95, 2.58, -0.35);
+    torso.add(moss2);
+
     // Kepala meruncing dengan alis batu.
-    visual.add(taperBox(1.5, 1.2, 1.15, 1.35, 1.1, stoneLight, 0, 5.25, 0.05));
-    visual.add(taperBox(1.55, 1.35, 0.3, 0.4, 0.3, stoneDark, 0, 5.66, 0.6));
+    torso.add(taperBox(1.5, 1.2, 1.15, 1.35, 1.1, stoneLight, 0, 3.25, 0.05));
+    torso.add(taperBox(1.55, 1.35, 0.3, 0.4, 0.3, stoneDark, 0, 3.66, 0.6));
     const eye = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.18, 0.1), eyeMat);
-    eye.position.set(0, 5.36, 0.64);
-    visual.add(eye);
+    eye.position.set(0, 3.36, 0.64);
+    torso.add(eye);
     // Celah mulut.
-    visual.add(taperBox(0.6, 0.44, 0.08, 0.1, 0.08, stoneDark, 0, 4.95, 0.6));
-    // Bahu dan lengan sebagai grup yang bisa diangkat.
+    torso.add(taperBox(0.6, 0.44, 0.08, 0.1, 0.08, stoneDark, 0, 2.95, 0.6));
+
+    // Bahu dan lengan terartikulasi di dalam torso.
     const arms: THREE.Group[] = [];
     for (const sx of [-1, 1]) {
       const arm = new THREE.Group();
-      arm.position.set(sx * 2.3, 4.1, 0);
-      const shoulder = new THREE.Mesh(new THREE.IcosahedronGeometry(1.0, 0), stoneDark);
+      arm.position.set(sx * 2.3, 2.1, 0);
+      const shoulder = new THREE.Mesh(new THREE.IcosahedronGeometry(1.0, 1), stoneDark);
       shoulder.scale.set(1.05, 0.85, 1.0);
       shoulder.position.y = 0.15;
       shoulder.castShadow = true;
@@ -327,27 +484,37 @@ export class EnemyManager {
       arm.add(taperBox(1.15, 1.0, 1.6, 1.15, 1.0, stone, 0, -1.45, 0));
       arm.add(taperBox(1.55, 1.4, 1.45, 1.55, 1.4, stoneLight, 0, -2.95, 0));
       arm.rotation.x = -0.1;
-      visual.add(arm);
+      torso.add(arm);
       arms.push(arm);
     }
-    // Kaki: paha meruncing dan telapak lebar.
-    for (const sx of [-0.9, 0.9]) {
-      visual.add(taperBox(1.4, 1.15, 2.0, 1.45, 1.25, stoneDark, sx, 1.0, 0));
-      visual.add(taperBox(1.5, 1.7, 0.72, 2.1, 2.25, stone, sx, 0.36, 0.2));
-    }
-    // Kristal di punggung.
-    const crystal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.55, 0),
-      new THREE.MeshLambertMaterial({ color: 0xffb04a, emissive: 0xd96a1a, emissiveIntensity: 1.1, flatShading: true }),
-    );
-    crystal.position.set(0, 4.9, -1.25);
+
+    // Kristal berdenyut di punggung.
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.58, 0), crystalMat);
+    crystal.position.set(0, 2.9, -1.25);
     crystal.scale.set(1, 1.7, 1);
-    visual.add(crystal);
-    return { group, visual, armR: arms[1], armL: arms[0] };
+    crystal.castShadow = true;
+    torso.add(crystal);
+
+    return { group, visual, torso, armR: arms[1], armL: arms[0], legL, legR, emissiveMats: [eyeMat, crystalMat] };
   }
 
-  private addEnemy(type: EnemyType, name: string, x: number, z: number, make: () => { group: THREE.Group; visual: THREE.Group; armR?: THREE.Group | null; armL?: THREE.Group | null }): Enemy {
-    const { group, visual, armR, armL } = make();
+  private addEnemy(
+    type: EnemyType,
+    name: string,
+    x: number,
+    z: number,
+    make: () => {
+      group: THREE.Group;
+      visual: THREE.Group;
+      torso?: THREE.Group | null;
+      armR?: THREE.Group | null;
+      armL?: THREE.Group | null;
+      legL?: THREE.Group | null;
+      legR?: THREE.Group | null;
+      emissiveMats?: THREE.MeshStandardMaterial[];
+    },
+  ): Enemy {
+    const { group, visual, torso, armR, armL, legL, legR, emissiveMats } = make();
     const y = terrainHeight(x, z);
     group.position.set(x, y, z);
     this.scene.add(group);
@@ -358,8 +525,12 @@ export class EnemyManager {
       name,
       group,
       visual,
+      torso: torso ?? null,
       armR: armR ?? null,
       armL: armL ?? null,
+      legL: legL ?? null,
+      legR: legR ?? null,
+      emissiveMats,
       pos: new THREE.Vector3(x, y, z),
       home: new THREE.Vector3(x, y, z),
       hp: cfg.hp,
@@ -387,6 +558,9 @@ export class EnemyManager {
       phase: Math.random() * 6.28,
       baseY: y,
       facing: 0,
+      landSquash: 0,
+      stepPhase: 0,
+      lastStepSign: 0,
     };
     this.list.push(e);
     return e;
@@ -463,6 +637,7 @@ export class EnemyManager {
 
   damage(e: Enemy, amount: number, element: ElementId | null, opts: { source?: DamageSource; from?: THREE.Vector3; knockback?: number; noReaction?: boolean } = {}): void {
     if (!e.alive) return;
+    this.hooks.onCombatEvent?.();
     const source = opts.source ?? 'skill';
     let dmg = amount;
     let reactionName: string | null = null;
@@ -504,6 +679,7 @@ export class EnemyManager {
       e.hp -= rgbonus;
       this.hooks.number(top.clone().add(new THREE.Vector3(0, 0.6, 0)), `${reactionName} ${Math.round(rgbonus)}`, '#ffe08a', true);
       this.audio.play('reaction');
+      this.hooks.hitStop?.(0.05);
     }
 
     if (opts.knockback && e.type !== 'boss' && !e.freezeT && !e.rootT) {
@@ -624,7 +800,17 @@ export class EnemyManager {
     e.burnT = 0;
     e.staggerT = 0;
     e.staggerMeter = 0;
+    e.landSquash = 0;
+    e.stepPhase = 0;
+    e.lastStepSign = 0;
     e.visual.rotation.set(0, 0, 0);
+    e.visual.position.set(0, 0, 0);
+    e.visual.scale.set(1, 1, 1);
+    e.torso?.rotation.set(0, 0, 0);
+    e.legL?.rotation.set(0, 0, 0);
+    e.legR?.rotation.set(0, 0, 0);
+    e.armL?.rotation.set(0, 0, 0);
+    e.armR?.rotation.set(0, 0, 0);
     if (e.type === 'boss') {
       this.hooks.toast('Golem Batu muncul lagi di reruntuhan!');
     }
@@ -807,6 +993,7 @@ export class EnemyManager {
       e.pos.y += e.vy * dt * slow;
       const ground = terrainHeight(e.pos.x, e.pos.z);
       if (e.pos.y <= ground) {
+        if (e.vy < -1.5) e.landSquash = 1.0;
         e.pos.y = ground;
         e.vy = 0;
         e.vx = 0;
@@ -816,10 +1003,43 @@ export class EnemyManager {
     e.group.position.copy(e.pos);
     this.facingTo(e, e.pos.x + (e.aggro ? dx : 0), e.pos.z + (e.aggro ? dz : 1), dt, 5);
 
-    // Bentuk slime: memipih saat mendarat, memanjang saat melompat.
-    const squash = e.vy > 1 ? 1.15 : e.vy < -1 ? 0.92 : 1 + Math.sin(time * 4 + e.phase) * 0.05;
-    e.visual.scale.set(2 - squash > 1 ? 1.06 : 1, squash, 1.06);
-    if (frozen) e.visual.scale.set(1.05, 0.95, 1.05);
+    // Elastisitas squash-and-stretch berbasis kecepatan vertikal, pendaratan, & getar saat kena pukul.
+    if (e.landSquash > 0) e.landSquash = Math.max(0, e.landSquash - dt * 3.6);
+    if (frozen) {
+      e.visual.scale.set(1.04, 0.94, 1.04);
+      e.visual.rotation.z = lerp(e.visual.rotation.z, 0, dt * 12);
+    } else {
+      let scaleY = 1 + Math.sin(time * 4 + e.phase) * 0.05;
+      if (Math.abs(e.vy) > 0.2) {
+        // Memanjang saat naik/turun sesuai kecepatan vertikal.
+        const stretch = e.vy > 0 ? Math.min(0.36, e.vy * 0.055) : Math.min(0.22, -e.vy * 0.032);
+        scaleY = 1 + stretch;
+      } else if (e.landSquash > 0) {
+        // Gepeng elastis saat mendarat lalu memantul kembali.
+        const p = 1 - e.landSquash;
+        scaleY += -Math.cos(p * Math.PI * 2.5) * Math.exp(-p * 3.0) * 0.34;
+      }
+      scaleY = Math.max(0.62, Math.min(1.42, scaleY));
+      const invXZ = 1 / Math.sqrt(scaleY);
+      let sx = invXZ;
+      let sz = invXZ;
+      let rotZ = 0;
+
+      if (e.hitFlashT > 0) {
+        const j = e.hitFlashT / 0.14;
+        const wob = Math.sin(time * 65 + e.phase) * 0.16 * j;
+        sx += wob;
+        sz -= wob;
+        scaleY = Math.max(0.6, scaleY - wob * 0.45);
+        rotZ = Math.sin(time * 55 + e.phase) * 0.16 * j;
+      }
+      e.visual.scale.set(
+        lerp(e.visual.scale.x, sx, dt * 22),
+        lerp(e.visual.scale.y, scaleY, dt * 22),
+        lerp(e.visual.scale.z, sz, dt * 22),
+      );
+      e.visual.rotation.z = lerp(e.visual.rotation.z, rotZ, dt * 22);
+    }
 
     if (!frozen && e.cd <= 0 && dist < 1.25 && Math.abs(e.pos.y - playerPos.y) < 1.6) {
       this.hooks.damagePlayer(CONFIG.slime.dmg, e.pos.x, e.pos.z);
@@ -839,17 +1059,36 @@ export class EnemyManager {
     }
     const frozen = e.freezeT > 0 || e.rootT > 0;
     const slow = e.slowT > 0 ? 0.45 : 1;
-    let armTarget = -0.25 + Math.sin(time * 7 + e.phase) * 0.12;
     let moving = false;
+    let moveSpeed = 1;
+
+    let armRTargetX = -0.25 + Math.sin(time * 3.5 + e.phase) * 0.08;
+    let armRTargetZ = 0;
+    let armLTargetX = Math.sin(time * 3.5 + e.phase + Math.PI) * 0.08;
+    let legLTargetX = 0;
+    let legRTargetX = 0;
+    let torsoTargetX = 0;
+    let torsoTargetY = 0;
+    let torsoTargetZ = 0;
+    let bobY = 0;
 
     if (frozen) {
-      armTarget = -0.25;
+      armRTargetX = -0.25;
     } else if (e.state === 'windup') {
       e.timer -= dt * slow;
-      armTarget = -2.5;
+      const k = Math.min(1, 1 - Math.max(0, e.timer) / 0.45);
+      const ease = 1 - (1 - k) * (1 - k);
+      // Telegraph overhead jelas sebelum mengayun pentungan.
+      armRTargetX = -0.25 - 2.65 * ease;
+      armRTargetZ = -0.26 * ease;
+      armLTargetX = -0.65 * ease;
+      torsoTargetX = -0.24 * ease;
+      torsoTargetY = -0.36 * ease;
       this.facingTo(e, playerPos.x, playerPos.z, dt, 10);
       if (e.timer <= 0) {
-        armTarget = 0.7;
+        armRTargetX = 0.95;
+        torsoTargetX = 0.32;
+        torsoTargetY = 0.34;
         if (dist < 3.1 && Math.abs(e.pos.y - playerPos.y) < 2.2) {
           this.hooks.damagePlayer(CONFIG.goblin.dmg, e.pos.x, e.pos.z);
         }
@@ -861,7 +1100,10 @@ export class EnemyManager {
       }
     } else if (e.state === 'recover') {
       e.timer -= dt * slow;
-      armTarget = 0.5;
+      const rec = Math.max(0, e.timer) / 0.5;
+      armRTargetX = 0.85 * rec - 0.25 * (1 - rec);
+      torsoTargetX = 0.26 * rec;
+      torsoTargetY = 0.25 * rec;
       if (e.timer <= 0) e.state = 'chase';
     } else if (e.aggro) {
       this.facingTo(e, playerPos.x, playerPos.z, dt, 8);
@@ -871,25 +1113,56 @@ export class EnemyManager {
       } else if (dist > 2.0) {
         this.moveEnemy(e, dx, dz, 3.4 * slow, dt);
         moving = true;
+        moveSpeed = 1.0;
       }
     } else if (homeDist > 1.5) {
       this.moveEnemy(e, e.home.x - e.pos.x, e.home.z - e.pos.z, 2.2, dt);
       this.facingTo(e, e.home.x, e.home.z, dt, 6);
       moving = true;
+      moveSpeed = 0.7;
     }
 
-    if (e.armR) {
-      const cur = e.armR.rotation.x;
-      e.armR.rotation.x = cur + (armTarget - cur) * Math.min(1, dt * 14);
+    // Siklus lari penuh bergantian (kaki & tangan berlawanan).
+    if (moving && !frozen) {
+      e.stepPhase += dt * (11.5 * moveSpeed) * slow;
+      const s = Math.sin(e.stepPhase);
+      legLTargetX = s * 0.72 * moveSpeed;
+      legRTargetX = -s * 0.72 * moveSpeed;
+      armLTargetX = -s * 0.62 * moveSpeed;
+      armRTargetX = -0.25 + s * 0.44 * moveSpeed;
+      torsoTargetX = 0.18 * moveSpeed;
+      torsoTargetY = s * 0.12 * moveSpeed;
+      bobY = Math.abs(s) * 0.09 * moveSpeed;
     }
-    // Langkah kecil saat berjalan.
-    if (moving) e.visual.position.y = Math.abs(Math.sin(time * 9 + e.phase)) * 0.08;
-    else e.visual.position.y = 0;
+
+    // Reaksi sentakan (hit-flinch recoil) saat terkena serangan.
+    if (e.hitFlashT > 0 && !frozen) {
+      const flinch = e.hitFlashT / 0.14;
+      torsoTargetX -= flinch * 0.44;
+      torsoTargetZ += Math.sin(e.id * 3.1 + time * 32) * 0.18 * flinch;
+      armLTargetX -= flinch * 0.45;
+      if (e.state !== 'windup') armRTargetX -= flinch * 0.25;
+    }
+
+    const rate = dt * 16;
+    if (e.armR) {
+      e.armR.rotation.x = lerp(e.armR.rotation.x, armRTargetX, rate);
+      e.armR.rotation.z = lerp(e.armR.rotation.z, armRTargetZ, rate);
+    }
+    if (e.armL) e.armL.rotation.x = lerp(e.armL.rotation.x, armLTargetX, rate);
+    if (e.legL) e.legL.rotation.x = lerp(e.legL.rotation.x, legLTargetX, rate);
+    if (e.legR) e.legR.rotation.x = lerp(e.legR.rotation.x, legRTargetX, rate);
+    if (e.torso) {
+      e.torso.rotation.x = lerp(e.torso.rotation.x, torsoTargetX, rate);
+      e.torso.rotation.y = lerp(e.torso.rotation.y, torsoTargetY, rate);
+      e.torso.rotation.z = lerp(e.torso.rotation.z, torsoTargetZ, rate);
+    }
+    e.visual.position.y = lerp(e.visual.position.y, bobY, rate);
   }
 
   private spawnRock(e: Enemy, target: THREE.Vector3): void {
-    const mat = new THREE.MeshLambertMaterial({ color: 0x9a8f80, flatShading: true, map: tex('grain') });
-    const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), mat);
+    const mat = pbrT(0x9a8f80, 'stone', 1, 1, 0.88, 0.05, 0.95);
+    const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.75, 1), mat);
     mesh.castShadow = true;
     const from = new THREE.Vector3(e.pos.x, e.pos.y + 5.2, e.pos.z);
     from.x += Math.sin(e.facing) * 1.6;
@@ -921,17 +1194,60 @@ export class EnemyManager {
     }
     const frozen = e.freezeT > 0 || e.rootT > 0;
     const slow = e.slowT > 0 ? 0.45 : 1;
-    let moving = false;
-    let slam = (e.armR?.rotation.x ?? 0);
-    let slamL = (e.armL?.rotation.x ?? 0);
 
-    if (e.staggerT > 0 || frozen) {
-      // Terhuyung atau beku: diam.
-      e.visual.rotation.x = e.staggerT > 0 ? 0.22 : 0;
-      e.visual.position.y = 0;
+    // Denyut emissive mata & kristal punggung.
+    if (e.emissiveMats) {
+      const windup = e.state === 'slamWind' || e.state === 'throwWind';
+      const intensity =
+        e.staggerT > 0
+          ? 0.35 + Math.sin(time * 8) * 0.14
+          : windup
+            ? 2.4 + Math.sin(time * 13) * 0.55
+            : 1.45 + Math.sin(time * 2.6) * 0.45;
+      e.emissiveMats[0].emissiveIntensity = intensity;
+      if (e.emissiveMats[1]) e.emissiveMats[1].emissiveIntensity = intensity * 0.85;
+    }
+
+    if (e.staggerT > 0) {
+      // Pose berlutut/membungkuk saat stagger.
+      const rate = dt * 7;
+      e.visual.position.y = lerp(e.visual.position.y, -0.68, rate);
+      e.visual.rotation.x = lerp(e.visual.rotation.x, 0, rate);
+      if (e.torso) {
+        e.torso.rotation.x = lerp(e.torso.rotation.x, 0.48, rate);
+        e.torso.rotation.y = lerp(e.torso.rotation.y, 0, rate);
+        e.torso.rotation.z = lerp(e.torso.rotation.z, Math.sin(time * 5.5) * 0.045, rate);
+      }
+      if (e.legL) e.legL.rotation.x = lerp(e.legL.rotation.x, -0.55, rate);
+      if (e.legR) e.legR.rotation.x = lerp(e.legR.rotation.x, 0.48, rate);
+      if (e.armL) {
+        e.armL.rotation.x = lerp(e.armL.rotation.x, 0.32, rate);
+        e.armL.rotation.z = lerp(e.armL.rotation.z, 0.16, rate);
+      }
+      if (e.armR) {
+        e.armR.rotation.x = lerp(e.armR.rotation.x, 0.32, rate);
+        e.armR.rotation.z = lerp(e.armR.rotation.z, -0.16, rate);
+      }
+      return;
+    }
+
+    if (frozen) {
+      e.visual.rotation.x = 0;
       return;
     }
     e.visual.rotation.x = 0;
+
+    let moving = false;
+    let slam = -0.1;
+    let slamL = -0.1;
+    let armRZ = 0;
+    let armLZ = 0;
+    let torsoX = 0;
+    let torsoY = 0;
+    let torsoZ = 0;
+    let legLX = 0;
+    let legRX = 0;
+    let visY = 0;
 
     switch (e.state) {
       case 'idle':
@@ -940,6 +1256,7 @@ export class EnemyManager {
           break;
         }
         this.facingTo(e, e.home.x + Math.sin(time * 0.3) * 6, e.home.z + Math.cos(time * 0.3) * 6, dt, 1.5);
+        torsoX = Math.sin(time * 1.4) * 0.03;
         break;
       case 'return': {
         this.moveEnemy(e, e.home.x - e.pos.x, e.home.z - e.pos.z, 3.0, dt);
@@ -979,12 +1296,20 @@ export class EnemyManager {
       }
       case 'slamWind': {
         e.timer -= dt;
-        const k = 1 - Math.max(0, e.timer) / 1.15;
-        slam = -0.1 - 2.4 * k;
-        slamL = -0.1 - 2.4 * k;
+        const k = Math.min(1, 1 - Math.max(0, e.timer) / 1.15);
+        const lift = Math.pow(k, 0.82);
+        // Wind-up dramatis dua tangan tinggi ke atas + tubuh menengadah.
+        slam = -0.1 - 2.85 * lift;
+        slamL = -0.1 - 2.85 * lift;
+        armRZ = -0.22 * lift;
+        armLZ = 0.22 * lift;
+        torsoX = -0.28 * lift;
+        visY = 0.22 * lift;
         if (e.timer <= 0) {
-          slam = 0.55;
-          slamL = 0.55;
+          slam = 0.72;
+          slamL = 0.72;
+          torsoX = 0.42;
+          visY = -0.24;
           const hit = new THREE.Vector3(e.pos.x, e.pos.y, e.pos.z);
           this.fx.ring(hit, 0xffb04a, 8.2, 0.5, 0.35, 0.1);
           this.fx.burst(new THREE.Vector3(e.pos.x, e.pos.y + 0.6, e.pos.z), 0xd9c09a, 30, 9, 0.8, 0.42, 10, 0.6);
@@ -992,6 +1317,7 @@ export class EnemyManager {
           this.hooks.shake(0.9);
           if (dist < 7.8 && Math.abs(playerPos.y - e.pos.y) < 4.0) {
             this.hooks.damagePlayer(CONFIG.boss.slamDmg, e.pos.x, e.pos.z);
+            this.hooks.hitStop?.(0.05);
           }
           e.state = 'slamRec';
           e.timer = 1.0;
@@ -1000,8 +1326,12 @@ export class EnemyManager {
       }
       case 'slamRec': {
         e.timer -= dt;
-        slam = 0.55;
-        slamL = 0.55;
+        const hold = Math.max(0, e.timer) / 1.0;
+        const k = Math.min(1, hold * 1.4);
+        slam = lerp(-0.1, 0.72, k);
+        slamL = lerp(-0.1, 0.72, k);
+        torsoX = 0.38 * k;
+        visY = -0.2 * k;
         if (e.timer <= 0) {
           e.state = 'walk';
           e.cd = 0.6;
@@ -1011,9 +1341,15 @@ export class EnemyManager {
       case 'throwWind': {
         e.timer -= dt;
         this.facingTo(e, playerPos.x, playerPos.z, dt, 5);
-        slam = -0.1 - 2.6 * (1 - Math.max(0, e.timer) / 0.85);
+        const k = Math.min(1, 1 - Math.max(0, e.timer) / 0.85);
+        slam = -0.1 - 2.65 * k;
+        slamL = -0.1 + 0.35 * k;
+        torsoX = -0.18 * k;
+        torsoY = -0.32 * k;
         if (e.timer <= 0) {
           slam = 0.9;
+          torsoX = 0.22;
+          torsoY = 0.3;
           this.spawnRock(e, playerPos.clone());
           this.audio.play('swing');
           e.state = 'throwRec';
@@ -1023,7 +1359,10 @@ export class EnemyManager {
       }
       case 'throwRec': {
         e.timer -= dt;
-        slam = 0.5;
+        const k = Math.max(0, e.timer) / 0.45;
+        slam = lerp(-0.1, 0.65, k);
+        torsoX = 0.18 * k;
+        torsoY = 0.24 * k;
         if (e.timer <= 0) {
           e.state = 'walk';
           e.cd = 1.1;
@@ -1035,21 +1374,47 @@ export class EnemyManager {
         break;
     }
 
+    // Langkah berat bergantian dengan guncangan kamera halus saat dekat pemain.
+    if (moving) {
+      e.stepPhase += dt * 3.2 * slow;
+      const s = Math.sin(e.stepPhase);
+      legLX = s * 0.42;
+      legRX = -s * 0.42;
+      slam = -0.1 + s * 0.28;
+      slamL = -0.1 - s * 0.28;
+      torsoZ = -s * 0.06;
+      torsoY = s * 0.08;
+      visY = Math.abs(s) * 0.16;
+
+      const stepSign = s >= 0 ? 1 : -1;
+      if (e.lastStepSign !== 0 && stepSign !== e.lastStepSign) {
+        this.audio.play('step');
+        if (dist < 32) {
+          const atten = Math.max(0.03, (1 - dist / 32) * 0.15);
+          this.hooks.shake(atten);
+        }
+      }
+      e.lastStepSign = stepSign;
+    } else {
+      e.lastStepSign = 0;
+    }
+
+    const rate = dt * 10;
     if (e.armR) {
-      const cur = e.armR.rotation.x;
-      e.armR.rotation.x = cur + (slam - cur) * Math.min(1, dt * 10);
+      e.armR.rotation.x = lerp(e.armR.rotation.x, slam, rate);
+      e.armR.rotation.z = lerp(e.armR.rotation.z, armRZ, rate);
     }
     if (e.armL) {
-      const cur = e.armL.rotation.x;
-      e.armL.rotation.x = cur + (slamL - cur) * Math.min(1, dt * 10);
+      e.armL.rotation.x = lerp(e.armL.rotation.x, slamL, rate);
+      e.armL.rotation.z = lerp(e.armL.rotation.z, armLZ, rate);
     }
-    // Langkah berat.
-    if (moving) {
-      e.visual.position.y = Math.abs(Math.sin(time * 3.4)) * 0.16;
-      this.hooks.shake(0.08);
-      if (Math.random() < dt * 1.2) this.audio.play('step');
-    } else {
-      e.visual.position.y = 0;
+    if (e.legL) e.legL.rotation.x = lerp(e.legL.rotation.x, legLX, rate);
+    if (e.legR) e.legR.rotation.x = lerp(e.legR.rotation.x, legRX, rate);
+    if (e.torso) {
+      e.torso.rotation.x = lerp(e.torso.rotation.x, torsoX, rate);
+      e.torso.rotation.y = lerp(e.torso.rotation.y, torsoY, rate);
+      e.torso.rotation.z = lerp(e.torso.rotation.z, torsoZ, rate);
     }
+    e.visual.position.y = lerp(e.visual.position.y, visY, rate);
   }
 }

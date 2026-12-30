@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Character } from './character';
 import { CONFIG, ELEMENT_BY_ID, type ElementId } from './config';
+import { SwordTrail } from './fx';
 import type { NetAnim, NetPlayer } from './net';
 
 const CAST_DUR = { skill: 0.42, burst: 0.62 } as const;
@@ -10,11 +11,13 @@ interface Remote {
   name: string;
   element: ElementId;
   char: Character;
+  trail: SwordTrail;
   label: THREE.Sprite;
   tx: number;
   ty: number;
   tz: number;
   tRy: number;
+  turnVel: number;
   anim: NetAnim;
   attackT: number;
   attackIdx: number;
@@ -33,6 +36,8 @@ function toAnim(v: unknown): NetAnim {
 /** Karakter pemain lain di dunia yang sama. */
 export class RemotePlayers {
   private map = new Map<number, Remote>();
+  private swordBase = new THREE.Vector3();
+  private swordTip = new THREE.Vector3();
 
   constructor(private scene: THREE.Scene) {}
 
@@ -102,11 +107,13 @@ export class RemotePlayers {
       name,
       element: el,
       char,
+      trail: new SwordTrail(this.scene),
       label,
       tx: x,
       ty: y,
       tz: z,
       tRy: ry,
+      turnVel: 0,
       anim: toAnim(p.anim),
       attackT: -1,
       attackIdx: 0,
@@ -169,6 +176,7 @@ export class RemotePlayers {
   }
 
   private dispose(r: Remote): void {
+    r.trail.dispose();
     this.scene.remove(r.char.root);
     if (r.label.material.map) r.label.material.map.dispose();
     r.label.material.dispose();
@@ -178,12 +186,23 @@ export class RemotePlayers {
     const k = 1 - Math.exp(-14 * dt);
     for (const r of this.map.values()) {
       const root = r.char.root;
+      const prevX = root.position.x;
+      const prevZ = root.position.z;
+      const prevRy = root.rotation.y;
       root.position.x += (r.tx - root.position.x) * k;
       root.position.y += (r.ty - root.position.y) * k;
       root.position.z += (r.tz - root.position.z) * k;
       let d = r.tRy - root.rotation.y;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       root.rotation.y += d * Math.min(1, k * 1.2);
+
+      const moveSpeed = dt > 0 ? Math.hypot(root.position.x - prevX, root.position.z - prevZ) / dt : 0;
+      const speedRatio =
+        r.anim === 'run' ? Math.max(0.75, Math.min(1, moveSpeed / CONFIG.runSpeed)) : r.anim === 'walk' ? Math.min(0.6, Math.max(0.35, moveSpeed / CONFIG.runSpeed)) : 0;
+      let dRy = root.rotation.y - prevRy;
+      dRy = Math.atan2(Math.sin(dRy), Math.cos(dRy));
+      const rawTurn = dt > 0 ? dRy / dt : 0;
+      r.turnVel += (rawTurn - r.turnVel) * Math.min(1, dt * 10);
 
       if (r.attackT >= 0) {
         r.attackT -= dt;
@@ -207,7 +226,15 @@ export class RemotePlayers {
         castP,
         castKind: r.castKind,
         climbDir: 1,
+        speedRatio,
+        turnVel: r.turnVel,
       });
+
+      if (attackP >= 0.2 && attackP <= 0.68) {
+        r.char.getSwordSegment(this.swordBase, this.swordTip);
+        r.trail.push(this.swordBase, this.swordTip, ELEMENT_BY_ID[r.element].hex);
+      }
+      r.trail.update(dt);
     }
   }
 }

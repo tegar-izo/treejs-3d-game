@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "host": "npm run build && node server.mjs",
-    "server": "node server.mjs"
+    "server": "node server.mjs",
+    "assets": "node scripts/fetch-assets.mjs"
   },
   "dependencies": {
     "three": "^0.188.0",

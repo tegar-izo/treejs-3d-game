@@ -1,3 +1,10 @@
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -8,11 +15,45 @@ html,
 body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: #0d1730;
   font-family: 'Segoe UI', 'Trebuchet MS', system-ui, sans-serif;
   color: #fff;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+
+#ui,
+button,
+.el,
+.skill,
+#prompt,
+#joyzone,
+#touchcontrols,
+#topbtns {
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input#playername {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+button,
+.el,
+.skill,
+#prompt {
+  touch-action: manipulation;
+}
+
+#game,
+#joyzone,
+#touchcontrols button {
+  touch-action: none;
 }
 
 #game {
@@ -30,7 +71,9 @@ body {
   overflow: hidden;
 }
 
-#ui.hud-off > *:not(.overlay) {
+#ui.hud-off > *:not(.overlay),
+#ui.hud-off #touchcontrols,
+#ui.hud-off #topbtns {
   display: none !important;
 }
 
@@ -41,8 +84,8 @@ body {
 /* ---------- Minimap ---------- */
 #minimap {
   position: absolute;
-  top: 18px;
-  left: 18px;
+  top: calc(18px + var(--sat));
+  left: calc(18px + var(--sal));
   width: 180px;
   height: 180px;
   border-radius: 50%;
@@ -51,15 +94,68 @@ body {
   background: #1b3a5e;
 }
 
+/* ---------- Tombol HUD atas (Jeda, Musik & Layar Penuh) ---------- */
+#topbtns {
+  position: absolute;
+  top: calc(18px + var(--sat));
+  left: calc(210px + var(--sal));
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+  z-index: 32;
+}
+
+#topbtns button {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.42);
+  background: rgba(14, 20, 36, 0.68);
+  color: #fff;
+  font-size: 17px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: transform 100ms ease-out, background 100ms ease-out, border-color 100ms ease-out, opacity 120ms ease-out;
+}
+
+#topbtns button:active {
+  transform: scale(0.94);
+  background: rgba(44, 62, 102, 0.88);
+  border-color: rgba(255, 224, 138, 0.85);
+}
+
+#btnMusicHud.muted {
+  opacity: 0.52;
+  color: rgba(255, 255, 255, 0.65);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+#btnMusicHud.muted::after {
+  content: '';
+  position: absolute;
+  width: 22px;
+  height: 2px;
+  background: rgba(255, 138, 122, 0.92);
+  border-radius: 2px;
+  transform: rotate(-45deg);
+  pointer-events: none;
+}
+
 /* ---------- Elemen (kanan atas) ---------- */
 #elements {
   position: absolute;
-  top: 18px;
-  right: 18px;
+  top: calc(18px + var(--sat));
+  right: calc(18px + var(--sar));
   display: flex;
   flex-direction: column;
   gap: 8px;
   pointer-events: auto;
+  z-index: 32;
 }
 
 .el {
@@ -74,7 +170,11 @@ body {
   justify-content: center;
   cursor: pointer;
   overflow: hidden;
-  transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
+  transition: border-color 120ms ease-out, box-shadow 120ms ease-out, transform 100ms ease-out;
+}
+
+.el:active {
+  transform: scale(0.94);
 }
 
 .el .g {
@@ -99,10 +199,6 @@ body {
   opacity: 0;
   transition: opacity 0.15s;
   pointer-events: none;
-}
-
-.el:hover .nm {
-  opacity: 1;
 }
 
 .el .cd {
@@ -138,11 +234,21 @@ body {
 /* ---------- Skill (kanan bawah) ---------- */
 #skills {
   position: absolute;
-  right: 28px;
-  bottom: 28px;
+  right: calc(28px + var(--sar));
+  bottom: calc(28px + var(--sab));
   display: flex;
   gap: 16px;
   align-items: flex-end;
+  pointer-events: none;
+  z-index: 30;
+}
+
+button.skill {
+  color: #fff;
+  font: inherit;
+  padding: 0;
+  appearance: none;
+  -webkit-appearance: none;
 }
 
 .skill {
@@ -156,6 +262,14 @@ body {
   align-items: center;
   justify-content: center;
   overflow: visible;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: transform 100ms ease-out, border-color 120ms ease-out, background 100ms ease-out;
+}
+
+.skill:active {
+  transform: scale(0.94);
+  background: rgba(36, 48, 80, 0.86);
 }
 
 .skill .glyph {
@@ -183,6 +297,34 @@ body {
   z-index: 4;
 }
 
+.skill .pct {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(12, 16, 28, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffe08a;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.3px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  z-index: 5;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.skill.ready .pct {
+  background: #ffe08a;
+  border-color: #fff4cc;
+  color: #1c1304;
+  box-shadow: 0 0 10px rgba(255, 224, 138, 0.85);
+}
+
 .skill .label {
   position: absolute;
   top: -22px;
@@ -192,6 +334,11 @@ body {
   white-space: nowrap;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
   opacity: 0.9;
+  pointer-events: none;
+}
+
+#skillQ .label {
+  top: -28px;
 }
 
 .skill .cd {
@@ -221,6 +368,54 @@ body {
   animation: pulse 1.2s ease-in-out infinite;
 }
 
+.skill.shake {
+  animation: skillshake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+  border-color: rgba(255, 138, 122, 0.92);
+}
+
+.skill.cast-pop {
+  animation: skillCastPop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  border-color: var(--c, #5fe0c0);
+  box-shadow: 0 0 20px var(--c, #5fe0c0);
+}
+
+.skill.cast-pop::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2.5px solid var(--c, #5fe0c0);
+  box-shadow: 0 0 14px var(--c, #5fe0c0);
+  pointer-events: none;
+  animation: skillCastRing 0.38s ease-out forwards;
+}
+
+@keyframes skillCastPop {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.18);
+  }
+  68% {
+    transform: scale(0.96);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes skillCastRing {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.58);
+  }
+}
+
 @keyframes pulse {
   0%,
   100% {
@@ -231,11 +426,383 @@ body {
   }
 }
 
+@keyframes skillshake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+/* ---------- Kontrol Sentuh Mobile ---------- */
+#touchcontrols {
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+#joyzone {
+  position: absolute;
+  left: calc(14px + var(--sal));
+  bottom: calc(14px + var(--sab));
+  width: 176px;
+  height: 176px;
+  pointer-events: auto;
+}
+
+#joybase {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 116px;
+  height: 116px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.08), rgba(12, 18, 34, 0.44));
+  border: 2px solid rgba(255, 255, 255, 0.36);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35), inset 0 0 14px rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+  transition: border-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+#joybase.active {
+  border-color: rgba(255, 224, 138, 0.72);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.42), inset 0 0 18px rgba(255, 224, 138, 0.16);
+}
+
+#joyknob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 50px;
+  height: 50px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 248, 220, 0.92), rgba(255, 224, 138, 0.74) 55%, rgba(210, 165, 72, 0.68));
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  will-change: translate, transform;
+}
+
+#actionbtns {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#actionbtns button {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  background: rgba(16, 22, 38, 0.68);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  pointer-events: auto;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.42);
+  transition: transform 100ms ease-out, background 100ms ease-out, filter 100ms ease-out;
+}
+
+#actionbtns button .ico {
+  font-size: 18px;
+  line-height: 1;
+}
+
+#actionbtns button .lbl {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  opacity: 0.92;
+  line-height: 1.05;
+}
+
+#actionbtns button:active {
+  transform: scale(0.94);
+  background: rgba(44, 62, 102, 0.88);
+}
+
+#btnAttack {
+  width: 76px;
+  height: 76px;
+  right: calc(16px + var(--sar));
+  bottom: calc(16px + var(--sab));
+  background: radial-gradient(circle at 35% 30%, rgba(248, 206, 102, 0.92), rgba(208, 142, 42, 0.86));
+  border-color: rgba(255, 244, 204, 0.88);
+  color: #241604;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45), inset 0 0 12px rgba(255, 248, 210, 0.35);
+}
+
+#btnAttack .ico {
+  font-size: 26px;
+}
+
+#btnAttack .lbl {
+  font-size: 10px;
+  font-weight: 800;
+  color: #241604;
+}
+
+#btnAttack:active {
+  transform: scale(0.94);
+  filter: brightness(1.12);
+}
+
+#btnDash {
+  width: 52px;
+  height: 52px;
+  right: calc(108px + var(--sar));
+  bottom: calc(16px + var(--sab));
+}
+
+#btnSprint {
+  width: 50px;
+  height: 50px;
+  right: calc(174px + var(--sar));
+  bottom: calc(16px + var(--sab));
+  transition: transform 100ms ease-out, background 120ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+#btnSprint.active {
+  background: radial-gradient(circle at 35% 30%, rgba(122, 240, 178, 0.94), rgba(44, 168, 118, 0.9));
+  border-color: #ffe08a;
+  color: #0b2419;
+  box-shadow: 0 0 0 2px rgba(255, 224, 138, 0.55), 0 0 18px rgba(102, 238, 174, 0.72), 0 4px 16px rgba(0, 0, 0, 0.42);
+}
+
+#btnSprint.active .lbl {
+  color: #0b2419;
+  opacity: 1;
+}
+
+#btnJump {
+  width: 52px;
+  height: 52px;
+  right: calc(16px + var(--sar));
+  bottom: calc(108px + var(--sab));
+}
+
+/* ---------- Banner Sinematik Ulti ---------- */
+#ultibanner {
+  --ulti-c: #5fe0c0;
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+#ultibanner .ulti-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, transparent 26%, rgba(6, 10, 22, 0.56) 76%, rgba(4, 8, 18, 0.86) 100%);
+}
+
+#ultibanner .ulti-vignette::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, var(--ulti-c) 0%, transparent 62%);
+  opacity: 0.22;
+}
+
+#ultibanner.play .ulti-vignette {
+  animation: ultiVignette 0.95s ease-out forwards;
+}
+
+#ultibanner .ulti-ribbon {
+  position: relative;
+  margin-left: calc(28px + var(--sal));
+  padding: 14px 48px 14px 24px;
+  background: linear-gradient(90deg, rgba(10, 14, 28, 0.9) 0%, rgba(16, 22, 42, 0.74) 72%, transparent 100%);
+  border-left: 5px solid var(--ulti-c);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+  transform: skewX(-10deg);
+}
+
+#ultibanner .ulti-ribbon::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background: var(--ulti-c);
+  box-shadow: 0 0 22px 4px var(--ulti-c);
+}
+
+#ultibanner.play .ulti-ribbon {
+  animation: ultiRibbon 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+#ultibanner .ulti-elem {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 3.5px;
+  text-transform: uppercase;
+  color: var(--ulti-c);
+  text-shadow: 0 0 12px var(--ulti-c);
+  transform: skewX(10deg);
+}
+
+#ultibanner .ulti-title {
+  font-size: clamp(24px, 5vw, 40px);
+  font-weight: 900;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85), 0 0 18px var(--ulti-c);
+  line-height: 1.1;
+  margin-top: 2px;
+  transform: skewX(10deg);
+}
+
+@keyframes ultiVignette {
+  0% {
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  76% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes ultiRibbon {
+  0% {
+    opacity: 0;
+    transform: translateX(-48px) skewX(-10deg) scale(0.94);
+  }
+  16% {
+    opacity: 1;
+    transform: translateX(0) skewX(-10deg) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translateX(10px) skewX(-10deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(34px) skewX(-10deg) scale(1.02);
+  }
+}
+
+/* ---------- Callout & Kilau Tepi Skill E ---------- */
+#skillfx {
+  --skill-c: #5fe0c0;
+  position: absolute;
+  inset: 0;
+  z-index: 42;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+#skillfx .skillfx-edge {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: inset 0 0 68px 6px var(--skill-c);
+  background: radial-gradient(ellipse at 50% 50%, transparent 58%, rgba(8, 12, 24, 0.14) 100%);
+}
+
+#skillfx.play .skillfx-edge {
+  animation: skillEdge 0.45s ease-out forwards;
+}
+
+#skillfx .skillfx-pill {
+  position: absolute;
+  left: calc(28px + var(--sal));
+  bottom: calc(96px + var(--sab));
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px 7px 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(12, 18, 34, 0.88) 0%, rgba(18, 26, 48, 0.72) 100%);
+  border: 1.5px solid var(--skill-c);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.42), 0 0 14px var(--skill-c);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+#skillfx .skillfx-dot {
+  color: var(--skill-c);
+  font-size: 14px;
+  line-height: 1;
+  text-shadow: 0 0 10px var(--skill-c);
+}
+
+#skillfx.play .skillfx-pill {
+  animation: skillPill 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes skillEdge {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.34;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes skillPill {
+  0% {
+    opacity: 0;
+    transform: translateX(-26px) scale(0.92);
+  }
+  18% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  74% {
+    opacity: 1;
+    transform: translateX(4px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(14px) scale(0.97);
+  }
+}
+
 /* ---------- HP & perisai ---------- */
 #vitals {
   position: absolute;
   left: 50%;
-  bottom: 26px;
+  bottom: calc(26px + var(--sab));
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -305,10 +872,10 @@ body {
 /* ---------- Bar bos ---------- */
 #bossbar {
   position: absolute;
-  top: 24px;
+  top: calc(24px + var(--sat));
   left: 50%;
   transform: translateX(-50%);
-  width: 420px;
+  width: min(420px, 60vw);
   text-align: center;
 }
 
@@ -338,7 +905,7 @@ body {
 /* ---------- Toast ---------- */
 #toast {
   position: absolute;
-  top: 92px;
+  top: calc(92px + var(--sat));
   left: 50%;
   transform: translateX(-50%);
   padding: 9px 20px;
@@ -346,10 +913,11 @@ body {
   border: 1px solid rgba(255, 224, 138, 0.65);
   border-radius: 12px;
   font-size: 14px;
-  max-width: 70vw;
+  max-width: min(76vw, 480px);
   text-align: center;
   opacity: 0;
   transition: opacity 0.25s;
+  z-index: 55;
 }
 
 #toast.show {
@@ -360,13 +928,28 @@ body {
 #prompt {
   position: absolute;
   left: 50%;
-  bottom: 120px;
+  bottom: calc(120px + var(--sab));
   transform: translateX(-50%);
-  padding: 8px 18px;
-  background: rgba(14, 18, 30, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  border-radius: 10px;
+  padding: 9px 18px;
+  background: rgba(14, 18, 30, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 12px;
   font-size: 14px;
+  pointer-events: auto;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 86vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+  transition: transform 100ms ease-out, background 100ms ease-out, border-color 100ms ease-out;
+  z-index: 34;
+}
+
+#prompt:active {
+  transform: translateX(-50%) scale(0.94);
+  background: rgba(34, 46, 76, 0.92);
+  border-color: #ffe08a;
 }
 
 #prompt b {
@@ -395,7 +978,7 @@ body {
 #rupie,
 #netstat {
   position: absolute;
-  left: 18px;
+  left: calc(18px + var(--sal));
   padding: 5px 12px;
   border-radius: 999px;
   background: rgba(12, 16, 28, 0.68);
@@ -407,7 +990,7 @@ body {
 }
 
 #rupie {
-  top: 210px;
+  top: calc(210px + var(--sat));
   display: flex;
   align-items: center;
   gap: 7px;
@@ -455,17 +1038,13 @@ body {
 }
 
 #netstat {
-  top: 250px;
+  top: calc(250px + var(--sat));
   color: rgba(255, 255, 255, 0.7);
 }
 
 #netstat.on {
   color: #9be8a4;
   border-color: rgba(130, 230, 150, 0.55);
-}
-
-input#playername {
-  user-select: text;
 }
 
 /* ---------- Angka damage ---------- */
@@ -503,16 +1082,22 @@ input#playername {
 .panel {
   position: absolute;
   left: 50%;
-  bottom: 150px;
+  bottom: calc(150px + var(--sab));
   transform: translateX(-50%);
-  min-width: 420px;
-  max-width: 80vw;
-  background: rgba(14, 18, 30, 0.9);
+  min-width: 0;
+  width: min(460px, 92vw);
+  max-width: 92vw;
+  background: rgba(14, 18, 30, 0.92);
   border: 1px solid rgba(255, 224, 138, 0.6);
   border-radius: 16px;
   padding: 18px 22px;
   pointer-events: auto;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  z-index: 40;
+}
+
+#dialog {
+  cursor: pointer;
 }
 
 .panel .ptitle {
@@ -544,6 +1129,9 @@ input#playername {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-height: 52dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 #teleportlist button,
@@ -557,13 +1145,13 @@ input#playername {
   padding: 10px 18px;
   font-size: 15px;
   font-weight: 600;
-  transition: background 0.15s, transform 0.1s;
+  transition: background 100ms ease-out, transform 100ms ease-out;
 }
 
-#teleportlist button:hover,
-.buttons button:hover {
-  background: rgba(80, 104, 156, 0.95);
-  transform: translateY(-1px);
+#teleportlist button:active,
+.buttons button:active {
+  transform: scale(0.94);
+  background: rgba(74, 96, 146, 0.96);
 }
 
 #teleportlist button.current {
@@ -579,22 +1167,25 @@ input#playername {
 .overlay {
   position: absolute;
   inset: 0;
+  padding: calc(12px + var(--sat)) calc(12px + var(--sar)) calc(12px + var(--sab)) calc(12px + var(--sal));
   background: radial-gradient(circle at 50% 35%, rgba(24, 44, 82, 0.62), rgba(6, 10, 22, 0.88));
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: auto;
   backdrop-filter: blur(3px);
+  z-index: 60;
 }
 
 .card {
-  width: min(620px, 90vw);
-  max-height: 92vh;
-  overflow: auto;
-  background: rgba(14, 20, 38, 0.88);
+  width: min(620px, 92vw);
+  max-height: calc(100dvh - 24px - var(--sat) - var(--sab));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: rgba(14, 20, 38, 0.9);
   border: 1px solid rgba(255, 224, 138, 0.55);
   border-radius: 22px;
-  padding: 30px 34px 26px;
+  padding: 28px 32px 24px;
   text-align: center;
   box-shadow: 0 20px 70px rgba(0, 0, 0, 0.6);
 }
@@ -661,13 +1252,14 @@ input#playername {
 
 .buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   justify-content: center;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 
 .buttons button {
-  padding: 12px 30px;
+  padding: 12px 28px;
   font-size: 16px;
 }
 
@@ -678,14 +1270,60 @@ input#playername {
   border-color: rgba(255, 240, 200, 0.8);
 }
 
-#btnNew:hover,
-#btnResume:hover {
-  background: linear-gradient(180deg, #ffd777, #e2a53f);
+#btnNew:active,
+#btnResume:active {
+  transform: scale(0.94);
+  filter: brightness(1.08);
 }
 
 .buttons button.danger {
   background: rgba(110, 40, 40, 0.85);
   border-color: rgba(255, 160, 160, 0.5);
+}
+
+.buttons button.danger:active {
+  transform: scale(0.94);
+  background: rgba(145, 50, 50, 0.92);
+}
+
+/* ---------- Pengaturan di Menu Jeda ---------- */
+.settingrow {
+  margin: 0 auto 12px;
+  max-width: 340px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(8, 12, 24, 0.55);
+  border: 1px solid rgba(255, 224, 138, 0.28);
+  text-align: left;
+}
+
+.settingrow + .controls {
+  margin-top: 14px;
+}
+
+.settingrow label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+  margin-bottom: 6px;
+}
+
+.settingrow #exposureVal,
+.settingrow #musicVal {
+  color: #ffe08a;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.settingrow input[type='range'] {
+  width: 100%;
+  height: 26px;
+  accent-color: #f0c35c;
+  cursor: pointer;
+  touch-action: pan-x;
 }
 
 .controls {
@@ -721,17 +1359,720 @@ input#playername {
   color: #ff9a8a;
   text-shadow: 0 4px 20px rgba(0, 0, 0, 0.9);
   background: rgba(20, 6, 10, 0.45);
+  z-index: 50;
 }
 
-@media (max-width: 760px) {
+/* ---------- Hover khusus perangkat mouse/fine pointer ---------- */
+@media (hover: hover) and (pointer: fine) {
+  .el:hover .nm {
+    opacity: 1;
+  }
+
+  .el:hover {
+    border-color: rgba(255, 255, 255, 0.72);
+  }
+
+  #topbtns button:hover {
+    background: rgba(34, 48, 82, 0.86);
+    border-color: rgba(255, 224, 138, 0.75);
+  }
+
+  .skill:hover {
+    border-color: rgba(255, 255, 255, 0.85);
+  }
+
+  #prompt:hover {
+    background: rgba(26, 36, 62, 0.9);
+    border-color: rgba(255, 224, 138, 0.75);
+  }
+
+  #teleportlist button:hover,
+  .buttons button:hover {
+    background: rgba(80, 104, 156, 0.95);
+    transform: translateY(-1px);
+  }
+
+  #btnNew:hover,
+  #btnResume:hover {
+    background: linear-gradient(180deg, #ffd777, #e2a53f);
+  }
+}
+
+/* ---------- Anti auto-zoom iOS Safari pada perangkat touch ---------- */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select,
+  .namebox input {
+    font-size: 16px;
+  }
+}
+
+/* ---------- Mode Touch (body.touch-on & layar sentuh) ---------- */
+@media (hover: none) and (pointer: coarse) {
+  #touchcontrols {
+    display: block;
+  }
+
+  #crosshair {
+    display: none;
+  }
+
+  .el .keynum {
+    display: none;
+  }
+
+  #skills {
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+  }
+
+  .skill {
+    position: absolute;
+    width: 54px;
+    height: 54px;
+    border: 2px solid var(--c, rgba(255, 255, 255, 0.72));
+    background: rgba(14, 20, 38, 0.84);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    touch-action: none;
+  }
+
+  .skill .glyph {
+    font-size: 18px;
+  }
+
+  .skill .label {
+    display: none;
+  }
+
+  .skill .key {
+    width: 18px;
+    height: 18px;
+    bottom: -4px;
+    right: -2px;
+    font-size: 10px;
+  }
+
+  .skill .pct {
+    top: -9px;
+    font-size: 9.5px;
+    padding: 1px 5px;
+  }
+
+  #skillE {
+    right: calc(96px + var(--sar));
+    bottom: calc(88px + var(--sab));
+  }
+
+  #skillQ {
+    right: calc(164px + var(--sar));
+    bottom: calc(84px + var(--sab));
+  }
+
+  #vitals {
+    bottom: calc(12px + var(--sab));
+  }
+
+  #hpbar {
+    width: min(220px, 34vw);
+    height: 15px;
+  }
+
+  #prompt {
+    bottom: calc(56px + var(--sab));
+  }
+
+  #dialog {
+    bottom: calc(116px + var(--sab));
+  }
+
+  #skillfx .skillfx-pill {
+    left: calc(20px + var(--sal));
+    bottom: calc(204px + var(--sab));
+  }
+}
+
+body.touch-on #touchcontrols {
+  display: block;
+}
+
+body.touch-on #crosshair {
+  display: none;
+}
+
+body.touch-on .el .keynum {
+  display: none;
+}
+
+/* Tata letak tombol aksi + skill melengkung (ergonomi action RPG mobile) */
+body.touch-on #skills {
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+body.touch-on .skill {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  border: 2px solid var(--c, rgba(255, 255, 255, 0.72));
+  background: rgba(14, 20, 38, 0.84);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  touch-action: none;
+}
+
+body.touch-on .skill:active {
+  background: rgba(36, 48, 80, 0.92);
+}
+
+body.touch-on .skill.ready {
+  border-color: #ffe08a;
+  box-shadow: 0 0 18px rgba(255, 224, 138, 0.7);
+}
+
+body.touch-on .skill.shake {
+  border-color: rgba(255, 138, 122, 0.92);
+}
+
+body.touch-on .skill.cast-pop {
+  border-color: var(--c, #5fe0c0);
+  box-shadow: 0 0 20px var(--c, #5fe0c0);
+}
+
+body.touch-on .skill .glyph {
+  font-size: 18px;
+}
+
+body.touch-on .skill .label {
+  display: none;
+}
+
+body.touch-on .skill .key {
+  width: 18px;
+  height: 18px;
+  bottom: -4px;
+  right: -2px;
+  font-size: 10px;
+}
+
+body.touch-on .skill .pct {
+  top: -9px;
+  font-size: 9.5px;
+  padding: 1px 5px;
+}
+
+body.touch-on #skillE {
+  right: calc(96px + var(--sar));
+  bottom: calc(88px + var(--sab));
+}
+
+body.touch-on #skillQ {
+  right: calc(164px + var(--sar));
+  bottom: calc(84px + var(--sab));
+}
+
+body.touch-on #vitals {
+  bottom: calc(12px + var(--sab));
+}
+
+body.touch-on #hpbar {
+  width: min(220px, 34vw);
+  height: 15px;
+}
+
+body.touch-on #prompt {
+  bottom: calc(56px + var(--sab));
+}
+
+body.touch-on #dialog {
+  bottom: calc(116px + var(--sab));
+}
+
+body.touch-on #skillfx .skillfx-pill {
+  left: calc(20px + var(--sal));
+  bottom: calc(204px + var(--sab));
+}
+
+/* ---------- Layar HP / Tablet Ringkas (Portrait & Landscape Pendek) ---------- */
+@media (max-width: 920px), (max-height: 540px) {
+  #minimap {
+    top: calc(10px + var(--sat));
+    left: calc(10px + var(--sal));
+    width: 96px;
+    height: 96px;
+    border-width: 2px;
+  }
+
+  #topbtns {
+    top: calc(10px + var(--sat));
+    left: calc(114px + var(--sal));
+    gap: 6px;
+  }
+
+  #topbtns button {
+    width: 38px;
+    height: 38px;
+    font-size: 16px;
+  }
+
+  #rupie {
+    top: calc(112px + var(--sat));
+    left: calc(10px + var(--sal));
+    padding: 3px 9px;
+    gap: 5px;
+    font-size: 12px;
+  }
+
+  #rupie .coin {
+    width: 16px;
+    height: 16px;
+    font-size: 9px;
+  }
+
+  #rupie .rupielabel {
+    display: none;
+  }
+
+  #netstat {
+    top: calc(140px + var(--sat));
+    left: calc(10px + var(--sal));
+    padding: 3px 8px;
+    font-size: 10px;
+    max-width: 156px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #elements {
+    top: calc(10px + var(--sat));
+    right: calc(10px + var(--sar));
+    display: grid;
+    grid-template-columns: repeat(2, 38px);
+    gap: 6px;
+  }
+
+  .el {
+    width: 38px;
+    height: 38px;
+  }
+
+  .el .g {
+    font-size: 13px;
+  }
+
+  .el .nm {
+    display: none;
+  }
+
+  #bossbar {
+    top: calc(10px + var(--sat));
+    width: min(280px, 44vw);
+  }
+
+  #bossname {
+    font-size: 12px;
+    margin-bottom: 3px;
+  }
+
+  #bossbar .bar {
+    height: 9px;
+  }
+
+  #toast {
+    top: calc(58px + var(--sat));
+    padding: 6px 14px;
+    font-size: 12.5px;
+    max-width: 82vw;
+  }
+
+  #hpbar {
+    width: min(220px, 42vw);
+    height: 15px;
+  }
+
+  #hptext {
+    font-size: 10px;
+  }
+
+  .card {
+    padding: 20px 18px 18px;
+    border-radius: 18px;
+  }
+
+  .card h1 {
+    font-size: 28px;
+    letter-spacing: 4px;
+  }
+
+  .card h2 {
+    font-size: 22px;
+    margin-bottom: 12px;
+  }
+
+  .card .sub {
+    font-size: 13.5px;
+    margin-bottom: 14px;
+  }
+
+  .buttons button {
+    padding: 10px 22px;
+    font-size: 15px;
+  }
+
+  .panel {
+    padding: 14px 16px;
+  }
+
+  .panel p {
+    font-size: 14px;
+  }
+
+  #skillfx .skillfx-pill,
+  body.touch-on #skillfx .skillfx-pill {
+    top: calc(172px + var(--sat));
+    bottom: auto;
+    left: calc(14px + var(--sal));
+    padding: 5px 13px 5px 10px;
+    font-size: 12px;
+    gap: 6px;
+  }
+}
+
+/* ---------- Portrait Sempit (HP Vertikal) ---------- */
+@media (max-width: 519px) {
   .controls {
     grid-template-columns: 1fr;
   }
-  .card h1 {
-    font-size: 30px;
-    letter-spacing: 4px;
+
+  .namebox {
+    flex-direction: column;
+    gap: 6px;
   }
+
+  #minimap {
+    width: 92px;
+    height: 92px;
+  }
+
+  #topbtns {
+    left: calc(108px + var(--sal));
+    gap: 5px;
+  }
+
+  #topbtns button {
+    width: 36px;
+    height: 36px;
+    font-size: 15px;
+  }
+
+  #rupie {
+    top: calc(108px + var(--sat));
+  }
+
+  #netstat {
+    top: calc(136px + var(--sat));
+  }
+
+  #elements {
+    grid-template-columns: repeat(2, 36px);
+    gap: 5px;
+  }
+
+  .el {
+    width: 36px;
+    height: 36px;
+  }
+
+  #joyzone {
+    left: calc(6px + var(--sal));
+    bottom: calc(14px + var(--sab));
+    width: 138px;
+    height: 158px;
+  }
+
+  #joybase {
+    width: 102px;
+    height: 102px;
+  }
+
+  #joyknob {
+    width: 44px;
+    height: 44px;
+  }
+
+  #btnAttack {
+    width: 68px;
+    height: 68px;
+    right: calc(12px + var(--sar));
+    bottom: calc(18px + var(--sab));
+  }
+
+  #btnAttack .ico {
+    font-size: 24px;
+  }
+
+  #btnDash {
+    width: 46px;
+    height: 46px;
+    right: calc(92px + var(--sar));
+    bottom: calc(16px + var(--sab));
+  }
+
+  #btnSprint {
+    width: 44px;
+    height: 44px;
+    right: calc(148px + var(--sar));
+    bottom: calc(16px + var(--sab));
+  }
+
+  #btnSprint .ico {
+    font-size: 16px;
+  }
+
+  #btnJump {
+    width: 46px;
+    height: 46px;
+    right: calc(12px + var(--sar));
+    bottom: calc(98px + var(--sab));
+  }
+
+  body.touch-on .skill {
+    width: 48px;
+    height: 48px;
+  }
+
+  body.touch-on #skillE {
+    right: calc(78px + var(--sar));
+    bottom: calc(84px + var(--sab));
+  }
+
+  body.touch-on #skillQ {
+    right: calc(126px + var(--sar));
+    bottom: calc(138px + var(--sab));
+  }
+
+  body.touch-on #vitals {
+    bottom: calc(208px + var(--sab));
+  }
+
+  body.touch-on #hpbar {
+    width: min(230px, 62vw);
+  }
+
+  body.touch-on #prompt {
+    bottom: calc(244px + var(--sab));
+  }
+
+  body.touch-on #dialog {
+    bottom: calc(214px + var(--sab));
+  }
+
   #bossbar {
-    width: 60vw;
+    top: calc(56px + var(--sat));
+    width: min(210px, 50vw);
+  }
+
+  #ultibanner .ulti-ribbon {
+    margin-left: calc(16px + var(--sal));
+    padding: 12px 36px 12px 18px;
+  }
+
+  #skillfx .skillfx-pill,
+  body.touch-on #skillfx .skillfx-pill {
+    top: calc(168px + var(--sat));
+    bottom: auto;
+    left: calc(12px + var(--sal));
+    max-width: calc(100vw - 110px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 519px) and (hover: none) and (pointer: coarse) {
+  .skill {
+    width: 48px;
+    height: 48px;
+  }
+
+  #skillE {
+    right: calc(78px + var(--sar));
+    bottom: calc(84px + var(--sab));
+  }
+
+  #skillQ {
+    right: calc(126px + var(--sar));
+    bottom: calc(138px + var(--sab));
+  }
+
+  #vitals {
+    bottom: calc(208px + var(--sab));
+  }
+
+  #hpbar {
+    width: min(230px, 62vw);
+  }
+
+  #prompt {
+    bottom: calc(244px + var(--sab));
+  }
+
+  #dialog {
+    bottom: calc(214px + var(--sab));
+  }
+}
+
+/* ---------- Landscape Sangat Pendek (mis. HP 360–410px tinggi) ---------- */
+@media (max-height: 415px) and (min-width: 520px) {
+  #minimap {
+    width: 88px;
+    height: 88px;
+  }
+
+  #topbtns {
+    left: calc(104px + var(--sal));
+  }
+
+  #rupie {
+    top: calc(104px + var(--sat));
+  }
+
+  #netstat {
+    top: calc(130px + var(--sat));
+  }
+
+  #elements {
+    grid-template-columns: repeat(2, 34px);
+    gap: 4px;
+  }
+
+  .el {
+    width: 34px;
+    height: 34px;
+  }
+
+  .el .g {
+    font-size: 12px;
+  }
+
+  #joyzone {
+    width: 152px;
+    height: 152px;
+    bottom: calc(8px + var(--sab));
+  }
+
+  #joybase {
+    width: 104px;
+    height: 104px;
+  }
+
+  #joyknob {
+    width: 44px;
+    height: 44px;
+  }
+
+  #btnAttack {
+    width: 68px;
+    height: 68px;
+    right: calc(14px + var(--sar));
+    bottom: calc(10px + var(--sab));
+  }
+
+  #btnDash {
+    width: 46px;
+    height: 46px;
+    right: calc(94px + var(--sar));
+    bottom: calc(10px + var(--sab));
+  }
+
+  #btnSprint {
+    width: 46px;
+    height: 46px;
+    right: calc(152px + var(--sar));
+    bottom: calc(10px + var(--sab));
+  }
+
+  #btnJump {
+    width: 46px;
+    height: 46px;
+    right: calc(14px + var(--sar));
+    bottom: calc(90px + var(--sab));
+  }
+
+  body.touch-on .skill {
+    width: 48px;
+    height: 48px;
+  }
+
+  body.touch-on #skillE {
+    right: calc(84px + var(--sar));
+    bottom: calc(72px + var(--sab));
+  }
+
+  body.touch-on #skillQ {
+    right: calc(146px + var(--sar));
+    bottom: calc(78px + var(--sab));
+  }
+
+  body.touch-on #vitals {
+    bottom: calc(8px + var(--sab));
+  }
+
+  body.touch-on #prompt {
+    bottom: calc(46px + var(--sab));
+  }
+
+  body.touch-on #dialog {
+    bottom: calc(84px + var(--sab));
+  }
+
+  #skillfx .skillfx-pill,
+  body.touch-on #skillfx .skillfx-pill {
+    top: calc(158px + var(--sat));
+    bottom: auto;
+    left: calc(12px + var(--sal));
+    padding: 4px 12px 4px 9px;
+    font-size: 11px;
+    gap: 5px;
+  }
+}
+
+@media (max-height: 415px) and (min-width: 520px) and (hover: none) and (pointer: coarse) {
+  .skill {
+    width: 48px;
+    height: 48px;
+  }
+
+  #skillE {
+    right: calc(84px + var(--sar));
+    bottom: calc(72px + var(--sab));
+  }
+
+  #skillQ {
+    right: calc(146px + var(--sar));
+    bottom: calc(78px + var(--sab));
+  }
+
+  #vitals {
+    bottom: calc(8px + var(--sab));
+  }
+
+  #prompt {
+    bottom: calc(46px + var(--sab));
+  }
+
+  #dialog {
+    bottom: calc(84px + var(--sab));
   }
 }

@@ -1,33 +1,150 @@
 import * as THREE from 'three';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import './style.css';
 import { CONFIG, ELEMENT_BY_ID, ELEMENT_ORDER, type ElementId } from './config';
 import { terrainHeight, WORLD_HALF } from './terrain';
 import { World } from './world';
 import { FX } from './fx';
 import { SFX } from './audio';
+import { ClassicalMusic, type MusicMood } from './music';
 import { EnemyManager, type CombatHooks } from './enemies';
 import { Player, SPAWN_POINT, type PlayerInput } from './player';
 import { UI } from './ui';
 import { loadSave, writeSave, clearSave, type SaveData } from './save';
 import { Net, resolveNetUrl, resolvePlayerName, type NetAnim } from './net';
 import { RemotePlayers } from './remote';
+import { TouchControls } from './touch';
 
 // ---------- Renderer dan scene ----------
 
+const isCoarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+const EXPOSURE_KEY = 'pulau-angin-exposure';
+const DEFAULT_EXPOSURE = 0.72;
+const MUSIC_VOL_KEY = 'pulau-angin-music-vol';
+const MUSIC_MUTE_KEY = 'pulau-angin-music-mute';
+const DEFAULT_MUSIC_VOL = 0.55;
+
+function clampExposure(v: number): number {
+  return Math.max(0.5, Math.min(1.0, v));
+}
+
+function clampMusicVol(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+function loadMusicVol(): number {
+  try {
+    const raw = localStorage.getItem(MUSIC_VOL_KEY);
+    if (raw !== null) {
+      const n = Number(raw);
+      if (Number.isFinite(n)) return clampMusicVol(n);
+    }
+  } catch {
+    // abaikan
+  }
+  return DEFAULT_MUSIC_VOL;
+}
+
+function saveMusicVol(v: number): void {
+  try {
+    localStorage.setItem(MUSIC_VOL_KEY, clampMusicVol(v).toFixed(2));
+  } catch {
+    // abaikan
+  }
+}
+
+function loadMusicMuted(): boolean {
+  try {
+    const raw = localStorage.getItem(MUSIC_MUTE_KEY);
+    return raw === 'true' || raw === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveMusicMuted(muted: boolean): void {
+  try {
+    localStorage.setItem(MUSIC_MUTE_KEY, muted ? 'true' : 'false');
+  } catch {
+    // abaikan
+  }
+}
+
+function loadExposure(): number {
+  try {
+    const raw = localStorage.getItem(EXPOSURE_KEY);
+    if (raw !== null) {
+      const n = Number(raw);
+      if (Number.isFinite(n)) return clampExposure(n);
+    }
+  } catch {
+    // abaikan
+  }
+  return DEFAULT_EXPOSURE;
+}
+
+function saveExposure(v: number): void {
+  try {
+    localStorage.setItem(EXPOSURE_KEY, v.toFixed(2));
+  } catch {
+    // abaikan
+  }
+}
+
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCoarse ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = loadExposure();
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
+scene.environmentIntensity = 0.45;
+
+// Image-Based Lighting (HDRI 1K dengan fallback RoomEnvironment).
+const pmrem = new THREE.PMREMGenerator(renderer);
+pmrem.compileEquirectangularShader();
+const applyFallbackEnv = (): void => {
+  const room = new RoomEnvironment();
+  const envRT = pmrem.fromScene(room, 0.04);
+  scene.environment = envRT.texture;
+  room.dispose();
+  pmrem.dispose();
+};
+new RGBELoader().load(
+  '/assets/hdri/sky_1k.hdr',
+  (hdrTex) => {
+    hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+    const envRT = pmrem.fromEquirectangular(hdrTex);
+    scene.environment = envRT.texture;
+    hdrTex.dispose();
+    pmrem.dispose();
+  },
+  undefined,
+  () => {
+    applyFallbackEnv();
+  },
+);
+
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1500);
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+function handleResize(): void {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  if (w <= 0 || h <= 0) return;
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(w, h);
+}
+
+window.addEventListener('resize', handleResize);
+window.addEventListener('orientationchange', () => {
+  handleResize();
+  window.setTimeout(handleResize, 120);
 });
 
 // ---------- Objek permainan ----------
@@ -35,22 +152,61 @@ window.addEventListener('resize', () => {
 const ui = new UI(camera);
 const fx = new FX(scene);
 const sfx = new SFX();
+const music = new ClassicalMusic();
+music.setVolume(loadMusicVol());
+music.setMuted(loadMusicMuted());
 const world = new World(scene);
 
 let player: Player;
+let hitStopTimer = 0;
+let combatTimer = 0;
+let ultiCamT = 0;
+let ultiCamMax = 0.68;
+let dashFovT = 0;
+const DASH_FOV_DUR = 0.28;
+let skillFovT = 0;
+const SKILL_FOV_DUR = 0.22;
+const BASE_FOV = 60;
+let currentFov = BASE_FOV;
 
 const hooks: CombatHooks = {
   number: (pos, text, css, big) => ui.number(pos, text, css, big),
   toast: (t) => ui.toast(t),
-  damagePlayer: (amount, x, z) => player.takeDamage(amount, x, z),
+  damagePlayer: (amount, x, z) => {
+    combatTimer = 7;
+    player.takeDamage(amount, x, z);
+  },
   healPlayer: (n) => player.heal(n),
   addEnergy: (n) => player.addEnergy(n),
   shake: (a) => addShake(a),
+  hitStop: (sec) => {
+    hitStopTimer = Math.max(hitStopTimer, Math.min(0.08, sec));
+  },
   onBossDefeated: () => {
     saveState.bossDefeatedAt = Date.now();
   },
   addRupie: (amount, pos) => addRupie(amount, pos),
   playerPos: () => player.pos,
+  onUltiStart: (elemName, burstName, css) => {
+    ultiCamT = 0.68;
+    ultiCamMax = 0.68;
+    ui.showUltiBanner(elemName, burstName, css);
+  },
+  onSkillStart: (elemName, skillName, css) => {
+    ui.showSkillFx(elemName, skillName, css);
+    skillFovT = SKILL_FOV_DUR;
+    sfx.playSkillElem(player.element);
+  },
+  onDashFx: () => {
+    dashFovT = DASH_FOV_DUR;
+  },
+  onSkillFeedback: (id, msg) => {
+    ui.nudgeSkill(id);
+    ui.toast(msg);
+  },
+  onCombatEvent: () => {
+    combatTimer = 7;
+  },
 };
 
 /** Tambah rupie pemain dan tampilkan angka melayang di lokasi sumbernya. */
@@ -209,6 +365,7 @@ function addShake(a: number): void {
 }
 
 function requestLock(): void {
+  if (touch.active || typeof canvas.requestPointerLock !== 'function') return;
   try {
     const p = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
     if (p && typeof p.catch === 'function') p.catch(() => undefined);
@@ -224,6 +381,13 @@ function releaseLock(): void {
 function startGame(useSave: boolean): void {
   sfx.init();
   sfx.play('click');
+  music.start();
+  music.setPaused(false);
+  combatTimer = 0;
+  ultiCamT = 0;
+  dashFovT = 0;
+  skillFovT = 0;
+  touch.setSprint(false);
   if (useSave && existingSave) applySave(existingSave);
   else {
     saveState = freshSave();
@@ -251,6 +415,8 @@ function startGame(useSave: boolean): void {
 function pauseGame(): void {
   if (mode !== 'play') return;
   mode = 'pause';
+  music.setPaused(true);
+  touch.reset();
   releaseLock();
   ui.showPause(true);
   ui.setPrompt(null);
@@ -260,6 +426,7 @@ function pauseGame(): void {
 function resumeGame(): void {
   if (mode !== 'pause') return;
   sfx.init();
+  music.setPaused(false);
   ui.showPause(false);
   mode = 'play';
   requestLock();
@@ -275,6 +442,7 @@ function openTeleportPanel(): void {
     return;
   }
   mode = 'teleport';
+  touch.reset();
   releaseLock();
   ui.setPrompt(null);
   ui.openTeleport(list);
@@ -295,6 +463,10 @@ ui.onPickElement = (el: ElementId) => {
   if (mode === 'play') player.switchElement(el);
 };
 
+ui.onPromptTap = () => {
+  interact();
+};
+
 function interact(): void {
   if (mode === 'dialog') {
     ui.advanceDialog();
@@ -307,6 +479,7 @@ function interact(): void {
   if (mode !== 'play') return;
   if (world.nearNpc(player.pos)) {
     mode = 'dialog';
+    touch.reset();
     releaseLock();
     ui.setPrompt(null);
     ui.showDialog('Penduduk Desa', NPC_LINES);
@@ -323,6 +496,77 @@ function interact(): void {
 }
 
 // ---------- Input ----------
+
+function toggleMusicMute(): void {
+  const next = !music.muted;
+  music.setMuted(next);
+  saveMusicMuted(next);
+  if (!next && mode !== 'start') {
+    music.start();
+  }
+  ui.setMusicMuted(music.muted);
+}
+
+const touch = new TouchControls(canvas, {
+  onLook: (dx, dy) => {
+    camYaw -= dx * 0.0052;
+    camPitch = Math.max(-0.42, Math.min(1.1, camPitch + dy * 0.0044));
+  },
+  onAttack: () => player.tryAttack(),
+  onJump: () => player.onJump(),
+  onDash: () => player.tryDash(),
+  onSprintToggle: (on) => ui.setSprintActive(on),
+  onSkill: () => player.trySkill(),
+  onBurst: () => player.tryBurst(),
+  onPause: () => pauseGame(),
+  onToggleMusic: () => toggleMusicMute(),
+  onTouchMode: (on) => ui.setTouchMode(on),
+  isPlaying: () => mode === 'play',
+});
+ui.setTouchMode(touch.active);
+ui.setSprintActive(touch.sprint);
+
+const exposureSlider = document.getElementById('exposureSlider') as HTMLInputElement | null;
+const exposureVal = document.getElementById('exposureVal');
+const syncExposureUI = (v: number): void => {
+  const clamped = clampExposure(v);
+  renderer.toneMappingExposure = clamped;
+  if (exposureSlider) exposureSlider.value = clamped.toFixed(2);
+  if (exposureVal) exposureVal.textContent = `${Math.round(clamped * 100)}%`;
+};
+syncExposureUI(renderer.toneMappingExposure);
+exposureSlider?.addEventListener('input', () => {
+  const raw = Number(exposureSlider.value);
+  if (!Number.isFinite(raw)) return;
+  const clamped = clampExposure(raw);
+  syncExposureUI(clamped);
+  saveExposure(clamped);
+});
+
+const musicSlider = document.getElementById('musicSlider') as HTMLInputElement | null;
+const musicVal = document.getElementById('musicVal');
+const syncMusicUI = (): void => {
+  const pct = Math.round(music.volume * 100);
+  if (musicSlider) musicSlider.value = String(pct);
+  if (musicVal) musicVal.textContent = `${pct}%`;
+  ui.setMusicMuted(music.muted);
+};
+syncMusicUI();
+musicSlider?.addEventListener('input', () => {
+  const raw = Number(musicSlider.value);
+  if (!Number.isFinite(raw)) return;
+  const vol = clampMusicVol(raw / 100);
+  music.setVolume(vol);
+  saveMusicVol(vol);
+  syncMusicUI();
+});
+
+document.getElementById('dialog')?.addEventListener('pointerdown', (e) => {
+  if (mode !== 'dialog') return;
+  e.preventDefault();
+  e.stopPropagation();
+  interact();
+});
 
 const keys = new Set<string>();
 
@@ -397,6 +641,7 @@ window.addEventListener('blur', () => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 canvas.addEventListener('mousedown', (e) => {
+  if (touch.active) return;
   if (mode === 'dialog') {
     interact();
     return;
@@ -417,7 +662,7 @@ document.addEventListener('mousemove', (e) => {
 });
 
 document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement !== canvas && mode === 'play') {
+  if (!touch.active && document.pointerLockElement !== canvas && mode === 'play') {
     pauseGame();
   }
 });
@@ -443,25 +688,72 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------- Kamera ----------
 
+function smoothstep(t: number): number {
+  const x = Math.max(0, Math.min(1, t));
+  return x * x * (3 - 2 * x);
+}
+
 function updateCamera(dt: number): void {
   if (mode === 'start') {
+    if (Math.abs(currentFov - BASE_FOV) > 0.01) {
+      currentFov = BASE_FOV;
+      camera.fov = BASE_FOV;
+      camera.updateProjectionMatrix();
+    }
     // Pemandangan berputar pelan di belakang layar judul.
     const a = time * 0.05;
     camera.position.set(Math.sin(a) * 250, 105, Math.cos(a) * 250);
     camera.lookAt(0, 22, 0);
     return;
   }
+
+  let ultiBlend = 0;
+  if (ultiCamT > 0 && ultiCamMax > 0) {
+    const p = 1 - ultiCamT / ultiCamMax;
+    if (p < 0.22) ultiBlend = smoothstep(p / 0.22);
+    else if (p < 0.68) ultiBlend = 1;
+    else ultiBlend = 1 - smoothstep((p - 0.68) / 0.32);
+  }
+
   const target = new THREE.Vector3(player.pos.x, player.pos.y + 1.15, player.pos.z);
-  const dist = 5.6;
-  const cp = Math.cos(camPitch);
-  const sp = Math.sin(camPitch);
-  const cx = target.x + Math.sin(camYaw) * dist * cp;
-  const cz = target.z + Math.cos(camYaw) * dist * cp;
-  let cy = target.y + dist * sp + 0.45;
+  const heroYaw = player.facing + 0.45;
+  const yawDelta = Math.atan2(Math.sin(heroYaw - camYaw), Math.cos(heroYaw - camYaw));
+  const useYaw = camYaw + yawDelta * ultiBlend;
+  const heroPitch = 0.07;
+  const usePitch = camPitch + (heroPitch - camPitch) * ultiBlend;
+  const dist = 5.6 + (3.05 - 5.6) * ultiBlend;
+
+  const cp = Math.cos(usePitch);
+  const sp = Math.sin(usePitch);
+  const cx = target.x + Math.sin(useYaw) * dist * cp;
+  const cz = target.z + Math.cos(useYaw) * dist * cp;
+  let cy = target.y + dist * sp + (0.45 - 0.22 * ultiBlend);
   const minY = Math.max(terrainHeight(cx, cz), -0.3) + 0.6;
   if (cy < minY) cy = minY;
   camera.position.set(cx, cy, cz);
-  camera.lookAt(target.x, target.y + 0.3, target.z);
+  camera.lookAt(target.x, target.y + 0.3 + 0.22 * ultiBlend, target.z);
+
+  let targetFov = BASE_FOV - 10 * ultiBlend;
+  if (dashFovT > 0) {
+    const dp = 1 - dashFovT / DASH_FOV_DUR;
+    const kick = dp < 0.28 ? dp / 0.28 : Math.pow(1 - (dp - 0.28) / 0.72, 1.5);
+    targetFov += 6 * kick;
+  }
+  if (skillFovT > 0) {
+    const skp = 1 - skillFovT / SKILL_FOV_DUR;
+    const kick = skp < 0.3 ? skp / 0.3 : Math.pow(1 - (skp - 0.3) / 0.7, 1.4);
+    targetFov += 3 * kick;
+  }
+  const nextFov =
+    Math.abs(targetFov - currentFov) < 0.02
+      ? targetFov
+      : currentFov + (targetFov - currentFov) * Math.min(1, dt * 18);
+  if (Math.abs(nextFov - currentFov) > 0.001) {
+    currentFov = nextFov;
+    camera.fov = currentFov;
+    camera.updateProjectionMatrix();
+  }
+
   if (shake > 0.001) {
     camera.position.x += (Math.random() - 0.5) * shake * 0.55;
     camera.position.y += (Math.random() - 0.5) * shake * 0.55;
@@ -528,22 +820,36 @@ function frame(now: number): void {
   last = now;
   time += dt;
 
+  if (hitStopTimer > 0) hitStopTimer = Math.max(0, hitStopTimer - dt);
+  const playerDt = hitStopTimer > 0 ? dt * 0.12 : dt;
+
   if (mode === 'play') {
+    if (!player.alive) ultiCamT = 0;
+    else if (ultiCamT > 0) ultiCamT = Math.max(0, ultiCamT - dt);
+    if (dashFovT > 0) dashFovT = Math.max(0, dashFovT - dt);
+    if (skillFovT > 0) skillFovT = Math.max(0, skillFovT - dt);
+    if (combatTimer > 0) combatTimer = Math.max(0, combatTimer - dt);
+
+    const ultiSlowMo = ultiCamT > ultiCamMax * 0.45;
+    const worldDt = ultiSlowMo ? Math.min(playerDt, dt * 0.26) : playerDt;
+
     const input: PlayerInput = {
       forward: keys.has('KeyW') || keys.has('ArrowUp'),
       back: keys.has('KeyS') || keys.has('ArrowDown'),
       left: keys.has('KeyA') || keys.has('ArrowLeft'),
       right: keys.has('KeyD') || keys.has('ArrowRight'),
-      sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+      moveX: touch.moveX,
+      moveY: touch.moveY,
+      sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.sprint,
       camYaw,
     };
-    player.update(dt, input, time);
+    player.update(playerDt, input, time);
     // Siarkan serangan dan cast ke pemain lain.
     if (player.attackTimer > prevAttackT + 0.001) net.sendAct('attack', player.attackIdx);
     if (player.castT >= 0 && prevCastT < 0) net.sendAct('cast', 0, player.castKind);
-    enemies.update(dt, time);
-    world.update(dt, time, player.pos);
-    fx.update(dt);
+    enemies.update(worldDt, time);
+    world.update(worldDt, time, player.pos);
+    fx.update(worldDt);
 
     if (!player.alive) {
       ui.setPrompt(null);
@@ -586,6 +892,8 @@ function frame(now: number): void {
   const showStamina = mode !== 'start' && (player.stamina < CONFIG.maxStamina - 0.5 || player.mode === 'glide' || player.mode === 'climb');
   ui.updateStamina(sx, sy, player.stamina / CONFIG.maxStamina, showStamina && behind.z < 1);
 
+  ui.setJumpLabel(player.mode === 'air' || player.mode === 'glide');
+
   ui.update({
     hp: player.hp,
     maxHp: CONFIG.maxHp,
@@ -603,6 +911,14 @@ function frame(now: number): void {
 
   const boss = enemies.boss;
   const bd = Math.hypot(boss.pos.x - player.pos.x, boss.pos.z - player.pos.z);
+  if (mode === 'play' && boss.alive && bd < 42) {
+    combatTimer = 7;
+  }
+  if (mode !== 'start') {
+    const inCombat = combatTimer > 0 || (boss.alive && bd < 42);
+    const mood: MusicMood = inCombat ? 'combat' : world.dayFactor > 0.35 ? 'day' : 'night';
+    music.setMood(mood);
+  }
   ui.updateBoss(mode !== 'start' && boss.alive && bd < 46, boss.hp / boss.maxHp);
 
   ui.drawMinimap({
@@ -624,6 +940,7 @@ function frame(now: number): void {
   world,
   fx,
   ui,
+  music,
   camera,
   scene,
   net,

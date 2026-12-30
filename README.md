@@ -1,6 +1,21 @@
-# Pulau Angin
+# Pulau Angin — Saptarasa Attunement
 
-Game 3D dunia terbuka bergaya Genshin Impact. Dibuat dengan Three.js, Vite, dan TypeScript. Semua model dibuat dari kode (low-poly), tanpa file gambar atau suara.
+Lore: Dalam dunia **Eka-Rasa**, **Cakra Agung** retak. **Aetheris** dan **Vespera** memulai perjalanan dari **Kota Angin** (wilayah **Bayu**) untuk menyelaraskan tujuh rasa: **Agni, Tirta, Vajra, Hima, Bayu, Bhumi, Vana**. Sistem **Saptarasa Attunement** memakai 7 Cakra Shard, Gema Selaras (0,6s), dan Retak Harmoni (Burst A → Skill B dalam 4 detik).
+
+Game 3D dunia terbuka. Dibuat dengan Three.js, Vite, dan TypeScript. Semua model dibuat dari kode (low-poly), tanpa file gambar atau suara.
+
+## Arsitektur singkat
+
+- `src/systems/saptarasa/` — mini-engine murni (tanpa Three.js/DOM): types, EventBus, SeededRng, AttunementEngine, ReactionResolver, protocol, elements.
+- `src/entities/player/saptarasaBridge.ts` — adapter tipis ke karakter.
+- `src/network/saptarasaNetAdapter.ts` — adapter protokol ke transport WebSocket.
+- `src/ui/pranaMenu/` — menu ESC bergaya SAO (DOM/CSS).
+- `src/ui/loreCopy.ts` — kamus teks selaras lore.
+- `src/world/cities/kotaAngin.ts` — konfigurasi Kota Angin (Bayu).
+
+## Feature flag
+
+- `ENABLE_SAPTARASA_ENGINE` (default true) di `src/systems/saptarasa/featureFlag.ts`. Ubah ke false untuk rollback instan.
 
 ## Cara menjalankan
 
@@ -49,7 +64,7 @@ Catatan:
 | Klik kanan | dash singkat (kebal saat dash) |
 | F | bicara dengan penduduk / teleport di titik teleport |
 | 1–7 atau klik ikon kanan atas | ganti elemen (jeda 3,5 detik) |
-| Esc | jeda |
+| Esc | buka/tutup menu Saptarasa (SAO-style); jeda game |
 
 ## Isi pulau
 

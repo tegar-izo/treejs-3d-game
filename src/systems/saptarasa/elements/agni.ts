@@ -15,7 +15,7 @@ export const agniModule: ElementModule = {
     return {
       ok: true,
       element: 'agni',
-      skillName: 'Tebasan Bara',
+      skillName: 'Aura Agni',
       energyDelta: 0,
       cooldown: 6,
       effects: ['bara+1'],
@@ -28,7 +28,7 @@ export const agniModule: ElementModule = {
     return {
       ok: true,
       element: 'agni',
-      burstName: 'Vonis Surya',
+      burstName: 'Bola Api Agni',
       energyDelta: 0,
       cooldown: 8,
       effects: [`consumed:${consumed}`],

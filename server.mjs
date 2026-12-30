@@ -45,9 +45,7 @@ const server = http.createServer((req, res) => {
     }
     const ext = path.extname(file).toLowerCase();
     const headers = { 'Content-Type': MIME[ext] || 'application/octet-stream' };
-    if (ext === '.html') {
-      headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
-    }
+    headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
     res.writeHead(200, headers);
     res.end(data);
   });

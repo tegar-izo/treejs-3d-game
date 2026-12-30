@@ -15,7 +15,7 @@ export const bayuModule: ElementModule = {
     return {
       ok: true,
       element: 'bayu',
-      skillName: 'Pusaran Angin',
+      skillName: 'Dorongan Angin',
       energyDelta: 0,
       cooldown: 6,
       effects: ['pusaran+1'],

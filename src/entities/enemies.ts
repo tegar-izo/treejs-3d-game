@@ -26,6 +26,7 @@ export interface CombatHooks {
   onSkillStart?: (elemName: string, skillName: string, css: string, hex: number) => void;
   onDashFx?: () => void;
   onSkillFeedback?: (id: 'skillE' | 'skillQ', msg: string) => void;
+  onNormalAttack?: (el: ElementId) => void;
   onCombatEvent?: () => void;
 }
 
@@ -113,6 +114,7 @@ export interface Zone {
   heal?: number;
   onTick?: () => void;
   source?: DamageSource;
+  followPlayer?: boolean;
   /** Musuh yang sudah kena di zona ini (opsional, dicatat per tick). */
   hitSet?: Set<number>;
 }
@@ -1234,6 +1236,7 @@ export class EnemyManager {
     // Zona efek.
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i];
+      if (z.followPlayer) z.pos.copy(this.hooks.playerPos());
       z.t += dt;
       z.tick -= dt;
       if (z.pull) {

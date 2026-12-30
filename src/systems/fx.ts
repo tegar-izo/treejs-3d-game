@@ -658,10 +658,25 @@ export class FX {
     });
   }
 
-  /** Pusaran angin Anemo: cincin pusaran & garis angin spiral menarik ke dalam. */
+  /** Pusaran angin Anemo: bola angin berputar 3D + partikel tersedot + cincin hisap. */
   anemoVortex(pos: Vec3Like, color: number): void {
     const group = new THREE.Group();
     group.position.set(pos.x, pos.y, pos.z);
+
+    // Bola angin berputar sebagai inti 3D (aura warna elemen + inti putih).
+    const coreMat = this.addMat(color, 0.55);
+    const core = new THREE.Mesh(new THREE.SphereGeometry(1.1, 16, 12), coreMat);
+    core.position.y = 1.6;
+    group.add(core);
+    const innerMat = this.addMat(0xffffff, 0.7);
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), innerMat);
+    inner.position.y = 1.6;
+    group.add(inner);
+    const equatorMat = this.addMat(0xc8fff2, 0.7);
+    const equator = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.12, 6, 32), equatorMat);
+    equator.position.y = 1.6;
+    equator.rotation.x = Math.PI / 2;
+    group.add(equator);
 
     // Cincin hisap tanah yang mengecil ke pusat.
     const suctionMat = this.addMat(color, 0.78);
@@ -689,11 +704,11 @@ export class FX {
     }
 
     // Garis streak angin spiral tertarik ke pusat.
-    const streakCount = 8;
+    const streakCount = 10;
     const streaks: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; a0: number; r0: number; h0: number; spd: number }[] = [];
     for (let i = 0; i < streakCount; i++) {
       const a0 = (i / streakCount) * Math.PI * 2;
-      const r0 = 3.8 + (i % 3) * 1.1;
+      const r0 = 2.8 + (i % 3) * 0.9;
       const h0 = 0.35 + (i % 4) * 0.55;
       const mat = this.addMat(i % 2 === 0 ? color : 0xffffff, 0.82);
       const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.075, 1.8, 6, 1, true).rotateZ(Math.PI / 2), mat);
@@ -701,13 +716,13 @@ export class FX {
       streaks.push({ mesh, mat, a0, r0, h0, spd: 5.5 + (i % 3) * 1.3 });
     }
 
-    // Partikel angin yang ikut tersedot memutar ke pusat.
-    const pCount = 28;
+    // Partikel angin yang ikut tersedot memutar ke pusat (48 partikel).
+    const pCount = 48;
     const pPos = new Float32Array(pCount * 3);
     const pMeta: { a: number; r: number; y: number; spd: number }[] = [];
     for (let i = 0; i < pCount; i++) {
       const a = Math.random() * Math.PI * 2;
-      const r = 2.6 + Math.random() * 4.4;
+      const r = 2.0 + Math.random() * 3.5;
       const y = 0.25 + Math.random() * 2.4;
       pMeta.push({ a, r, y, spd: 4.5 + Math.random() * 3.5 });
       pPos[i * 3] = Math.cos(a) * r;
@@ -718,7 +733,7 @@ export class FX {
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
     const pMat = new THREE.PointsMaterial({
       color: 0xd8fff6,
-      size: 0.28,
+      size: 0.24,
       transparent: true,
       opacity: 0.9,
       depthWrite: false,
@@ -729,8 +744,19 @@ export class FX {
     pts.frustumCulled = false;
     group.add(pts);
 
-    this.add(group, 1.0, (k, dt) => {
-      const fade = k < 0.1 ? k / 0.1 : k > 0.72 ? (1 - k) / 0.28 : 1;
+    this.add(group, 8.0, (k, dt) => {
+      const fade = k < 0.08 ? k / 0.08 : k > 0.85 ? (1 - k) / 0.15 : 1;
+      // Bola angin berputar.
+      core.rotation.y += dt * 2.5;
+      core.rotation.x += dt * 0.6;
+      const coreScale = 0.9 + 0.25 * Math.sin(k * Math.PI * 6);
+      core.scale.setScalar(coreScale);
+      coreMat.opacity = 0.55 * fade;
+      inner.rotation.y -= dt * 3.2;
+      innerMat.opacity = 0.7 * fade;
+      equator.rotation.z += dt * 2.5;
+      equatorMat.opacity = 0.7 * fade;
+
       const pull1 = 1 - ((k * 1.7) % 1);
       const pull2 = 1 - ((k * 1.7 + 0.5) % 1);
       suctionRing.scale.setScalar(0.8 + pull1 * 6.8);
@@ -832,6 +858,325 @@ export class FX {
         sp.mesh.scale.set(0.85 + 0.2 * erupt, Math.max(0.01, erupt * sink), 0.85 + 0.2 * erupt);
         sp.mat.opacity = 0.94 * sink;
       }
+    });
+  }
+
+  /** Medan Geo semi-permanen: pilar batu bertahan dan memudar perlahan. */
+  geoField(pos: Vec3Like, color: number, dur = 15): void {
+    const group = new THREE.Group();
+    group.position.set(pos.x, pos.y, pos.z);
+
+    // Cincin heksagonal dasar.
+    const hexMat = this.addMat(color, 0.85);
+    const hex = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.0, 6).rotateX(-Math.PI / 2), hexMat);
+    hex.position.y = 0.14;
+    group.add(hex);
+
+    // Pilar batu di sekeliling.
+    const pillars: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; h: number }[] = [];
+    const count = 8;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + 0.3;
+      const r = 2.5 + (i % 3) * 2.1;
+      const h = 3.6 + (i % 2);
+      const mat = this.addMat(i % 2 === 0 ? color : 0xffe082, 0.9);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, h, 6), mat);
+      mesh.position.set(Math.cos(a) * r, h / 2, Math.sin(a) * r);
+      group.add(mesh);
+      pillars.push({ mesh, mat, h });
+    }
+
+    // Pilar besar di tengah.
+    const centerMat = this.addMat(color, 0.95);
+    const center = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 4.2, 8), centerMat);
+    center.position.y = 2.1;
+    group.add(center);
+
+    // Partikel debu batu.
+    const pCount = 30;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 5;
+      pPos[i * 3] = Math.cos(a) * r;
+      pPos[i * 3 + 1] = 0.2 + Math.random() * 3;
+      pPos[i * 3 + 2] = Math.sin(a) * r;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    const pMat = new THREE.PointsMaterial({
+      color: 0xffe082,
+      size: 0.22,
+      transparent: true,
+      opacity: 0.7,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+    });
+    const pts = new THREE.Points(pGeo, pMat);
+    pts.frustumCulled = false;
+    group.add(pts);
+
+    this.add(group, dur, (k) => {
+      const fade = k < 0.05 ? k / 0.05 : k > 0.8 ? (1 - k) / 0.2 : 1;
+      hexMat.opacity = 0.85 * fade;
+      hex.rotation.y += 0.004;
+      for (const pl of pillars) pl.mat.opacity = 0.9 * fade;
+      centerMat.opacity = 0.95 * fade;
+      pMat.opacity = 0.7 * fade;
+    });
+  }
+
+  /** Awan petir Vajra: kumpulan bola kecil + sambaran petir berkala. */
+  electroCloud(pos: Vec3Like, color: number, dur = 8): void {
+    const group = new THREE.Group();
+    group.position.set(pos.x, pos.y, pos.z);
+
+    // 5 bola kecil bergerombol sebagai awan.
+    const clouds: THREE.Mesh[] = [];
+    const cloudMats: THREE.MeshBasicMaterial[] = [];
+    for (let i = 0; i < 5; i++) {
+      const r = 0.8 + Math.random() * 0.4;
+      const mat = this.addMat(i % 2 === 0 ? color : 0xffffff, 0.75);
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat);
+      const a = (i / 5) * Math.PI * 2;
+      const rr = 1.2 + Math.random() * 0.8;
+      mesh.position.set(Math.cos(a) * rr, 4 + Math.random() * 1.5, Math.sin(a) * rr);
+      group.add(mesh);
+      clouds.push(mesh);
+      cloudMats.push(mat);
+    }
+
+    // Partikel petir kecil.
+    const pCount = 36;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      pPos[i * 3] = (Math.random() - 0.5) * 6;
+      pPos[i * 3 + 1] = 3 + Math.random() * 3;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 6;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    const pMat = new THREE.PointsMaterial({
+      color: 0xffffff,
+      size: 0.18,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+    });
+    const pts = new THREE.Points(pGeo, pMat);
+    pts.frustumCulled = false;
+    group.add(pts);
+
+    // Sambaran petir awal (3 bolt).
+    const bolts: THREE.Line[] = [];
+    const boltMats: THREE.LineBasicMaterial[] = [];
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const r = 2 + Math.random() * 2;
+      const end = new THREE.Vector3(Math.cos(a) * r, 0.5, Math.sin(a) * r);
+      const start = new THREE.Vector3(Math.cos(a) * r * 0.3, 4.5, Math.sin(a) * r * 0.3);
+      const segs = 6;
+      const ptsArr: THREE.Vector3[] = [];
+      for (let j = 0; j <= segs; j++) {
+        const t = j / segs;
+        const off = j === 0 || j === segs ? 0 : (Math.random() - 0.5) * 1.2;
+        ptsArr.push(new THREE.Vector3(
+          start.x + (end.x - start.x) * t + off,
+          start.y + (end.y - start.y) * t,
+          start.z + (end.z - start.z) * t + off,
+        ));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(ptsArr);
+      const mat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+      const line = new THREE.Line(geo, mat);
+      line.frustumCulled = false;
+      group.add(line);
+      bolts.push(line);
+      boltMats.push(mat);
+    }
+
+    this.add(group, dur, (k, dt) => {
+      const fade = k < 0.05 ? k / 0.05 : k > 0.85 ? (1 - k) / 0.15 : 1;
+      for (let i = 0; i < clouds.length; i++) {
+        clouds[i].rotation.y += dt * 1.2;
+        clouds[i].position.y += Math.sin(k * 8 + i) * 0.02;
+        cloudMats[i].opacity = 0.75 * fade;
+      }
+      pMat.opacity = 0.85 * fade;
+      for (const m of boltMats) m.opacity = 0.9 * fade * (0.5 + 0.5 * Math.sin(k * 20));
+    });
+  }
+
+  /** Bunga Vana: kelopak hijau + partikel area efek. */
+  dendroFlower(pos: Vec3Like, color: number, dur = 8): void {
+    const group = new THREE.Group();
+    group.position.set(pos.x, pos.y, pos.z);
+
+    // 6 kelopak bunga.
+    const petals: THREE.Mesh[] = [];
+    const petalMats: THREE.MeshBasicMaterial[] = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const mat = this.addMat(color, 0.8);
+      const mesh = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.6, 4), mat);
+      mesh.position.set(Math.cos(a) * 1.1, 0.9, Math.sin(a) * 1.1);
+      mesh.rotation.x = Math.PI / 2;
+      mesh.rotation.z = -a;
+      group.add(mesh);
+      petals.push(mesh);
+      petalMats.push(mat);
+    }
+
+    // Inti bunga.
+    const coreMat = this.addMat(0xffffff, 0.9);
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 10), coreMat);
+    core.position.y = 0.9;
+    group.add(core);
+
+    // Partikel hijau di sekeliling.
+    const pCount = 40;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 6;
+      pPos[i * 3] = Math.cos(a) * r;
+      pPos[i * 3 + 1] = 0.3 + Math.random() * 2;
+      pPos[i * 3 + 2] = Math.sin(a) * r;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    const pMat = new THREE.PointsMaterial({
+      color,
+      size: 0.2,
+      transparent: true,
+      opacity: 0.75,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+    });
+    const pts = new THREE.Points(pGeo, pMat);
+    pts.frustumCulled = false;
+    group.add(pts);
+
+    this.add(group, dur, (k, dt) => {
+      const fade = k < 0.05 ? k / 0.05 : k > 0.85 ? (1 - k) / 0.15 : 1;
+      for (let i = 0; i < petals.length; i++) {
+        petals[i].rotation.y += dt * 0.8;
+        petalMats[i].opacity = 0.8 * fade;
+      }
+      coreMat.opacity = 0.9 * fade;
+      core.scale.setScalar(0.9 + 0.15 * Math.sin(k * Math.PI * 4));
+      pMat.opacity = 0.75 * fade;
+    });
+  }
+
+  /** Bola api Agni: 3 bola mengorbit + partikel api. */
+  pyroOrbs(pos: Vec3Like, color: number, dur = 8): void {
+    const group = new THREE.Group();
+    group.position.set(pos.x, pos.y, pos.z);
+
+    const orbs: THREE.Mesh[] = [];
+    const orbMats: THREE.MeshBasicMaterial[] = [];
+    for (let i = 0; i < 3; i++) {
+      const mat = this.addMat(color, 0.9);
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 10), mat);
+      group.add(mesh);
+      orbs.push(mesh);
+      orbMats.push(mat);
+    }
+
+    // Partikel api.
+    const pCount = 32;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      pPos[i * 3] = (Math.random() - 0.5) * 4;
+      pPos[i * 3 + 1] = 0.5 + Math.random() * 2;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 4;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    const pMat = new THREE.PointsMaterial({
+      color,
+      size: 0.22,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+    });
+    const pts = new THREE.Points(pGeo, pMat);
+    pts.frustumCulled = false;
+    group.add(pts);
+
+    this.add(group, dur, (k, dt) => {
+      const fade = k < 0.05 ? k / 0.05 : k > 0.85 ? (1 - k) / 0.15 : 1;
+      for (let i = 0; i < orbs.length; i++) {
+        const a = k * Math.PI * 4 + (i / 3) * Math.PI * 2;
+        orbs[i].position.set(Math.cos(a) * 2.5, 1.1 + Math.sin(k * 6 + i) * 0.3, Math.sin(a) * 2.5);
+        orbMats[i].opacity = 0.9 * fade;
+      }
+      pMat.opacity = 0.8 * fade;
+    });
+  }
+
+  /** Kapak Hima: kapak besar bertahan di field + partikel es. */
+  cryoAxe(pos: Vec3Like, color: number, dur = 10): void {
+    const group = new THREE.Group();
+    group.position.set(pos.x, pos.y, pos.z);
+
+    // Gagang kapak.
+    const handleMat = this.addMat(0x8fb6d9, 0.9);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 3.2, 8), handleMat);
+    handle.position.y = 1.6;
+    group.add(handle);
+
+    // Kepala kapak.
+    const headMat = this.addMat(color, 0.95);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 0.35), headMat);
+    head.position.y = 3.2;
+    group.add(head);
+
+    // Inti es putih.
+    const coreMat = this.addMat(0xffffff, 0.85);
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), coreMat);
+    core.position.y = 3.2;
+    group.add(core);
+
+    // Partikel es.
+    const pCount = 36;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 4;
+      pPos[i * 3] = Math.cos(a) * r;
+      pPos[i * 3 + 1] = 0.3 + Math.random() * 3;
+      pPos[i * 3 + 2] = Math.sin(a) * r;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    const pMat = new THREE.PointsMaterial({
+      color: 0xffffff,
+      size: 0.2,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+    });
+    const pts = new THREE.Points(pGeo, pMat);
+    pts.frustumCulled = false;
+    group.add(pts);
+
+    this.add(group, dur, (k, dt) => {
+      const fade = k < 0.05 ? k / 0.05 : k > 0.85 ? (1 - k) / 0.15 : 1;
+      headMat.opacity = 0.95 * fade;
+      handleMat.opacity = 0.9 * fade;
+      coreMat.opacity = 0.85 * fade;
+      head.rotation.y += dt * 0.6;
+      pMat.opacity = 0.8 * fade;
     });
   }
 

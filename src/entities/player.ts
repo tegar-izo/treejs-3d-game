@@ -190,6 +190,7 @@ export class Player {
     this.attackHitDone = false;
     this.lungeT = this.attackIdx === 0 ? 0.16 : 0;
     this.audio.play('swing');
+    this.hooks.onNormalAttack?.(this.element);
 
     // Arah serangan: kunci musuh terdekat di depan, kalau tidak ada pakai arah gerak/kamera.
     const camF = this.camForward();
@@ -258,7 +259,7 @@ export class Player {
     this.attackTimer = -1;
     this.lungeT = 0;
     this.aimForSkill(12);
-    this.audio.play('burst');
+    this.audio.playBurstElem(this.element);
     this.hooks.shake(0.45);
     this.fx.ultiCircle(this.pos, def.hex, 0.85);
     this.fx.flash(this.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), def.hex, 2.4, 0.4);
@@ -435,20 +436,29 @@ export class Player {
 
     switch (el) {
       case 'anemo': {
+        // Dorongan angin: musuh di depan didorong menjauh; bisa di-charge (max 3s) untuk dorongan lebih jauh.
         const c = new THREE.Vector3(p.x + f.x * 4.2, 0, p.z + f.z * 4.2);
         c.y = terrainHeight(c.x, c.z);
-        this.fx.anemoVortex(c, color);
         this.fx.ring(c, color, 8, 0.5);
-        for (const e of E.inRadius(c, 8.5)) {
-          const dx = e.pos.x - c.x;
-          const dz = e.pos.z - c.z;
+        this.fx.burst(c, color, 18, 6, 0.6, 0.28, 3);
+        for (const e of E.inRadius(p, 8.5)) {
+          const dx = e.pos.x - p.x;
+          const dz = e.pos.z - p.z;
           const d = Math.hypot(dx, dz) || 1;
-          const r = e.type === 'boss' ? 3.2 : 2.2;
-          this.moveEnemyTo(e, c.x + (dx / d) * r, c.z + (dz / d) * r);
-          E.damage(e, 95, 'anemo', { source: 'skill', from: c, knockback: 0 });
+          const dot = (dx * f.x + dz * f.z) / d;
+          if (dot < 0.3) continue;
+          const push = 6.0;
+          const nx = e.pos.x + f.x * push;
+          const nz = e.pos.z + f.z * push;
+          if (terrainHeight(nx, nz) > 0.2) {
+            e.pos.x = nx;
+            e.pos.z = nz;
+            e.group.position.x = nx;
+            e.group.position.z = nz;
+          }
+          E.damage(e, 95, 'anemo', { source: 'skill', from: p, knockback: 0 });
           hitAny = true;
         }
-        this.fx.burst(new THREE.Vector3(c.x, c.y + 0.5, c.z), color, 16, 5, 0.6, 0.28, 2);
         break;
       }
       case 'geo': {
@@ -510,7 +520,8 @@ export class Player {
         for (const e of E.inRadius(p, 6.4)) {
           E.damage(e, 80, 'dendro', { source: 'skill', from: p });
           hitAny = true;
-          if (e.alive) e.rootT = Math.max(e.rootT, 2.5);
+          if (e.alive) e.rootT = Math.max(e.rootT, 2.0);
+          if (e.alive && Math.random() < 0.15) e.freezeT = Math.max(e.freezeT, 1.0);
           this.fx.burst(new THREE.Vector3(e.pos.x, e.pos.y + 0.6, e.pos.z), color, 8, 3, 0.6, 0.24, 2);
         }
         this.heal(150);
@@ -540,14 +551,13 @@ export class Player {
         break;
       }
       case 'pyro': {
-        const c = new THREE.Vector3(p.x + f.x * 2.6, 0, p.z + f.z * 2.6);
-        c.y = terrainHeight(c.x, c.z);
-        this.fx.pyroNova(c, f.x, f.z, color);
-        this.fx.flash(c.clone().add(up.clone().multiplyScalar(0.9)), color, 2.2, 0.32);
-        this.fx.burst(c.clone().add(up.clone().multiplyScalar(0.6)), color, 22, 8, 0.7, 0.38, 5, 0.5);
-        this.hooks.shake(0.35);
-        for (const e of E.inRadius(c, 5.3)) {
-          E.damage(e, 130, 'pyro', { source: 'skill', from: c, knockback: 1.4 });
+        // Aura api di sekitar karakter: damage saat musuh mendekat.
+        this.fx.ring(p, color, 4.2, 0.6);
+        this.fx.burst(p.clone().add(up.clone().multiplyScalar(0.6)), color, 18, 5, 0.6, 0.3, 2);
+        this.hooks.shake(0.25);
+        E.addZone({ pos: p.clone(), r: 4.2, el: 'pyro', dmg: 60, interval: 0.5, dur: 5, source: 'skill' });
+        for (const e of E.inRadius(p, 4.2)) {
+          E.damage(e, 130, 'pyro', { source: 'skill', from: p, knockback: 1.0 });
           hitAny = true;
           if (e.alive) {
             e.burnT = Math.max(e.burnT, 4);
@@ -575,7 +585,7 @@ export class Player {
           if (d > 1.2 && (dx * f.x + dz * f.z) / d < dotMin) continue;
           E.damage(e, 100, 'cryo', { source: 'skill', from: p });
           hitAny = true;
-          if (e.alive && e.freezeT <= 0) e.slowT = Math.max(e.slowT, 3);
+          if (e.alive && e.freezeT <= 0) e.slowT = Math.max(e.slowT, 5);
         }
         break;
       }
@@ -596,30 +606,42 @@ export class Player {
       case 'anemo': {
         const c = new THREE.Vector3(p.x + f.x * 5, 0, p.z + f.z * 5);
         c.y = terrainHeight(c.x, c.z);
-        this.fx.tornado(c, color, 3.6, 8.5, 2.7);
+        this.fx.tornado(c, color, 3.6, 8.5, 8);
         this.fx.ring(c, color, 8, 0.6);
-        E.addZone({ pos: c, r: 7, el: 'anemo', dmg: 50, interval: 0.4, dur: 2.4, pull: 5.5, source: 'burst' });
+        E.addZone({ pos: c, r: 7, el: 'anemo', dmg: 50, interval: 0.4, dur: 8, pull: 5.5, source: 'burst' });
         break;
       }
       case 'geo': {
         this.fx.ring(p, color, 8.4, 0.65);
-        this.hooks.shake(0.7);
+        this.fx.geoField(p, color, 15);
+        // Dinding batu di sekeliling karakter.
         for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2 + 0.3;
-          const r = 2.5 + (i % 3) * 2.1;
+          const a = (i / 8) * Math.PI * 2;
+          const r = 4.2;
           const q = new THREE.Vector3(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r);
           q.y = terrainHeight(q.x, q.z);
-          this.fx.pillar(q, color, 0.9, 3.6 + (i % 2), 0.6);
+          this.fx.pillar(q, color, 0.8, 3.5, 0.7);
         }
+        this.hooks.shake(0.7);
         this.fx.flash(p.clone().add(up.clone().multiplyScalar(1.0)), color, 3.4, 0.45);
         const geoTargets = E.inRadius(p, 8.4);
         for (const e of geoTargets) E.damage(e, 330, 'geo', { source: 'burst', from: p, knockback: 2 });
+        E.addZone({
+          pos: p.clone(),
+          r: 4,
+          el: 'geo',
+          dmg: 60,
+          interval: 0.6,
+          dur: 15,
+          source: 'burst',
+        });
         if (geoTargets.length > 0) this.triggerHitStop(0.045);
         break;
       }
       case 'electro': {
         this.fx.ring(p, color, 12.2, 0.75);
         this.fx.flash(p.clone().add(up.clone().multiplyScalar(1.4)), color, 3.6, 0.4);
+        this.fx.electroCloud(p, color, 8);
         this.hooks.shake(0.5);
         const electroTargets = E.inRadius(p, 12.2);
         for (const e of electroTargets) {
@@ -628,11 +650,29 @@ export class Player {
           this.fx.burst(to, color, 12, 5, 0.5, 0.28, 2);
           E.damage(e, 310, 'electro', { source: 'burst', from: p });
         }
+        E.addZone({
+          pos: p.clone(),
+          r: 6,
+          el: 'electro',
+          dmg: 40,
+          interval: 0.3,
+          dur: 8,
+          source: 'burst',
+          onTick: () => {
+            const a = Math.random() * Math.PI * 2;
+            const r = Math.random() * 6;
+            const q = new THREE.Vector3(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r);
+            q.y = terrainHeight(q.x, q.z);
+            this.fx.bolt(new THREE.Vector3(q.x + (Math.random() - 0.5) * 2, q.y + 12, q.z + (Math.random() - 0.5) * 2), new THREE.Vector3(q.x, q.y + 0.3, q.z), color, 0.3);
+            this.fx.burst(new THREE.Vector3(q.x, q.y + 0.4, q.z), color, 6, 4, 0.4, 0.22, 2);
+          },
+        });
         if (electroTargets.length > 0) this.triggerHitStop(0.045);
         break;
       }
       case 'dendro': {
         this.fx.ring(p, color, 7.2, 0.7);
+        this.fx.dendroFlower(p, color, 8);
         this.fx.burst(p.clone().add(up.clone().multiplyScalar(0.5)), color, 28, 6, 1.0, 0.32, 2, 0.5);
         const center = p.clone();
         E.addZone({
@@ -641,32 +681,38 @@ export class Player {
           el: 'dendro',
           dmg: 60,
           interval: 0.8,
-          dur: 4.0,
+          dur: 8,
           heal: 60,
           source: 'burst',
           tick: 0.15,
           onTick: () => {
             this.fx.ring(center, color, 7, 0.8, 0.14, 0.55);
             this.fx.burst(center.clone().add(up.clone().multiplyScalar(0.5)), color, 12, 3.5, 0.7, 0.26, 1, 0.4);
+            for (const e of E.inRadius(center, 7)) {
+              if (!e.alive) continue;
+              e.rootT = Math.max(e.rootT, 1.0);
+              if (Math.random() < 0.2) e.freezeT = Math.max(e.freezeT, 0.8);
+            }
           },
         });
         break;
       }
       case 'hydro': {
-        const c = new THREE.Vector3(p.x + f.x * 5, 0, p.z + f.z * 5);
-        c.y = terrainHeight(c.x, c.z);
-        this.fx.ring(c, color, 9, 0.7);
+        // Area air mengikuti karakter, gelombang setiap beberapa detik.
+        this.fx.ring(p, color, 9, 0.7);
         E.addZone({
-          pos: c,
+          pos: p.clone(),
           r: 9,
           el: 'hydro',
           dmg: 60,
           interval: 0.5,
-          dur: 2.6,
+          dur: 8,
           source: 'burst',
+          followPlayer: true,
           onTick: () => {
-            this.fx.ring(c, color, 9, 0.8, 0.12, 0.5);
-            this.fx.burst(c.clone().add(new THREE.Vector3(0, 5.5, 0)), color, 14, 5, 0.5, 0.26, 16, 0);
+            const cp = this.pos.clone();
+            this.fx.ring(cp, color, 9, 0.8, 0.12, 0.5);
+            this.fx.burst(cp.clone().add(new THREE.Vector3(0, 5.5, 0)), color, 14, 5, 0.5, 0.26, 16, 0);
           },
         });
         break;
@@ -678,6 +724,7 @@ export class Player {
         this.fx.ring(c, color, 8.3, 0.7);
         this.fx.flash(c.clone().add(up.clone().multiplyScalar(1.2)), color, 4.2, 0.5);
         this.fx.burst(c.clone().add(up.clone().multiplyScalar(0.8)), color, 44, 12, 0.95, 0.5, 5, 0.5);
+        this.fx.pyroOrbs(p, color, 8);
         this.hooks.shake(0.8);
         const pyroTargets = E.inRadius(c, 8.3);
         for (const e of pyroTargets) {
@@ -687,6 +734,15 @@ export class Player {
             e.burnDps = Math.max(e.burnDps, 25);
           }
         }
+        E.addZone({
+          pos: p.clone(),
+          r: 2.5,
+          el: 'pyro',
+          dmg: 40,
+          interval: 0.5,
+          dur: 8,
+          source: 'burst',
+        });
         if (pyroTargets.length > 0) this.triggerHitStop(0.045);
         this.world.lightTorches(p, 14);
         break;
@@ -694,6 +750,7 @@ export class Player {
       case 'cryo': {
         this.fx.ring(p, color, 9.2, 0.75);
         this.fx.flash(p.clone().add(up.clone().multiplyScalar(1.2)), color, 3.4, 0.45);
+        this.fx.cryoAxe(p, color, 10);
         this.hooks.shake(0.4);
         for (let i = 0; i < 6; i++) {
           const a = (i / 6) * Math.PI * 2 + 0.5;
@@ -707,6 +764,15 @@ export class Player {
           E.damage(e, 290, 'cryo', { source: 'burst', from: p });
           if (e.alive) e.freezeT = Math.max(e.freezeT, e.type === 'boss' ? 1.0 : 1.8);
         }
+        E.addZone({
+          pos: p.clone(),
+          r: 5,
+          el: 'cryo',
+          dmg: 60,
+          interval: 0.6,
+          dur: 10,
+          source: 'burst',
+        });
         if (cryoTargets.length > 0) this.triggerHitStop(0.045);
         break;
       }

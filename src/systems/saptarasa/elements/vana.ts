@@ -15,7 +15,7 @@ export const vanaModule: ElementModule = {
     return {
       ok: true,
       element: 'vana',
-      skillName: 'Mekar Rimba',
+      skillName: 'Sulur Vana',
       energyDelta: 0,
       cooldown: 7,
       effects: ['seed+1'],
@@ -32,7 +32,7 @@ export const vanaModule: ElementModule = {
     return {
       ok: true,
       element: 'vana',
-      burstName: 'Kanopi Wanua',
+      burstName: 'Mekar Vana',
       energyDelta: 0,
       cooldown: 9,
       effects: [`matured:${seeds}`],

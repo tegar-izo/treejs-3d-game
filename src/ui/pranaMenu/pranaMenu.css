@@ -1,0 +1,183 @@
+.prana-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  background: radial-gradient(circle at 22% 50%, rgba(12, 24, 52, 0.35), rgba(2, 6, 18, 0.78));
+  backdrop-filter: blur(6px);
+}
+.prana-overlay.hidden {
+  display: none;
+}
+.prana-node {
+  position: absolute;
+  left: 7%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.1;
+  color: #f2f8ff;
+  background: radial-gradient(circle at 30% 30%, rgba(140, 220, 255, 0.55), rgba(24, 52, 104, 0.85));
+  border: 1px solid rgba(180, 235, 255, 0.7);
+  box-shadow: 0 0 32px rgba(110, 190, 255, 0.45), inset 0 0 16px rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  user-select: none;
+}
+.prana-branches {
+  position: absolute;
+  left: 16%;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: auto;
+}
+.prana-branch {
+  min-width: 180px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(140, 200, 255, 0.4);
+  background: rgba(14, 28, 60, 0.62);
+  color: #f2f8ff;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  opacity: 0;
+  transform: translateX(-20px);
+  transition: opacity 0.2s ease, transform 0.2s ease, background 0.15s ease;
+  backdrop-filter: blur(8px);
+}
+.prana-overlay:not(.hidden) .prana-branch {
+  opacity: 1;
+  transform: translateX(0);
+}
+.prana-branch.active {
+  background: rgba(100, 180, 255, 0.38);
+  border-color: rgba(120, 200, 255, 0.85);
+}
+.prana-branch:nth-child(1) { transition-delay: 0.02s; }
+.prana-branch:nth-child(2) { transition-delay: 0.06s; }
+.prana-branch:nth-child(3) { transition-delay: 0.10s; }
+.prana-branch:nth-child(4) { transition-delay: 0.14s; }
+.prana-branch:nth-child(5) { transition-delay: 0.18s; }
+.prana-branch:nth-child(6) { transition-delay: 0.22s; }
+.prana-drawer {
+  position: absolute;
+  right: 5%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(46vw, 460px);
+  max-height: 72vh;
+  overflow: auto;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid rgba(140, 200, 255, 0.35);
+  background: rgba(6, 14, 34, 0.78);
+  color: #f2f8ff;
+  pointer-events: auto;
+  backdrop-filter: blur(10px);
+  font-size: 14px;
+}
+.prana-drawer.hidden {
+  display: none;
+}
+.prana-drawer h3 {
+  font-size: 18px;
+  margin-bottom: 12px;
+  font-weight: 700;
+}
+.prana-drawer h4 {
+  font-size: 14px;
+  margin: 14px 0 6px;
+  opacity: 0.9;
+  font-weight: 600;
+}
+.prana-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 6px 0;
+  font-size: 14px;
+  line-height: 1.4;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.prana-actions {
+  position: absolute;
+  left: 16%;
+  bottom: 7%;
+  display: flex;
+  gap: 10px;
+  pointer-events: auto;
+}
+.prana-btn {
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(140, 200, 255, 0.4);
+  background: rgba(255, 255, 255, 0.1);
+  color: #f2f8ff;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+.prana-btn.danger {
+  border-color: rgba(255, 130, 130, 0.6);
+  background: rgba(255, 90, 90, 0.16);
+}
+.prana-drawer-header {
+  margin-bottom: 8px;
+  font-size: 13px;
+  opacity: 0.8;
+}
+@media (max-width: 768px) {
+  .prana-node {
+    left: 5%;
+    width: 76px;
+    height: 76px;
+    font-size: 12px;
+  }
+  .prana-branches {
+    left: 13%;
+  }
+  .prana-branch {
+    min-width: 150px;
+    font-size: 13px;
+    padding: 10px 14px;
+  }
+  .prana-drawer {
+    right: 4%;
+    width: 50vw;
+  }
+}
+@media (max-width: 520px) {
+  .prana-drawer {
+    left: 5%;
+    right: 5%;
+    top: auto;
+    bottom: 14%;
+    transform: none;
+    width: auto;
+    max-height: 42vh;
+  }
+  .prana-branches {
+    top: 16%;
+    transform: none;
+  }
+  .prana-node {
+    top: 6%;
+    transform: none;
+  }
+  .prana-actions {
+    bottom: 4%;
+  }
+}

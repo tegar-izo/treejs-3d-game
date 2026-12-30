@@ -15,7 +15,7 @@ export const tirtaModule: ElementModule = {
     return {
       ok: true,
       element: 'tirta',
-      skillName: 'Tabir Arus',
+      skillName: 'Tetesan Tirta',
       energyDelta: 0,
       cooldown: 6,
       effects: ['tabir+1'],
@@ -27,7 +27,7 @@ export const tirtaModule: ElementModule = {
     return {
       ok: true,
       element: 'tirta',
-      burstName: 'Kunci Samudra',
+      burstName: 'Samudra Tirta',
       energyDelta: 0,
       cooldown: 8,
       effects: ['vortex-tag'],

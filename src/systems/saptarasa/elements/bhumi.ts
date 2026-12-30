@@ -15,7 +15,7 @@ export const bhumiModule: ElementModule = {
     return {
       ok: true,
       element: 'bhumi',
-      skillName: 'Tugu Benteng',
+      skillName: 'Pilar Resonansi',
       energyDelta: 0,
       cooldown: 7,
       effects: ['tugu+1'],
@@ -27,7 +27,7 @@ export const bhumiModule: ElementModule = {
     return {
       ok: true,
       element: 'bhumi',
-      burstName: 'Kubu Perisai',
+      burstName: 'Kubu Batu',
       energyDelta: 0,
       cooldown: 9,
       effects: ['shield-wall'],

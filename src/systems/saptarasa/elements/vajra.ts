@@ -15,7 +15,7 @@ export const vajraModule: ElementModule = {
     return {
       ok: true,
       element: 'vajra',
-      skillName: 'Simpul Kilat',
+      skillName: 'Bola Petir',
       energyDelta: 0,
       cooldown: 6,
       effects: ['node+1'],
@@ -27,7 +27,7 @@ export const vajraModule: ElementModule = {
     return {
       ok: true,
       element: 'vajra',
-      burstName: 'Sangkar Guntur',
+      burstName: 'Awan Guntur',
       energyDelta: 0,
       cooldown: 8,
       effects: ['cage'],

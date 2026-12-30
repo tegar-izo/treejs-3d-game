@@ -16,6 +16,8 @@ import { loadSave, writeSave, clearSave, type SaveData } from './save/save';
 import { Net, resolveNetUrl, resolvePlayerName, type NetAnim } from './network/net';
 import { RemotePlayers } from './network/remote';
 import { TouchControls } from './systems/touch';
+import './ui/pranaMenu/pranaMenu.css';
+import { PranaMenu } from './ui/pranaMenu/pranaMenu';
 import { ENABLE_SAPTARASA_ENGINE } from './systems/saptarasa/featureFlag';
 import { SaptarasaBridge } from './entities/player/saptarasaBridge';
 import { SaptarasaHudAdapter } from './ui/saptarasaHudAdapter';
@@ -302,6 +304,42 @@ const net = new Net(resolveNetUrl(), resolvePlayerName(), {
   },
 });
 
+let pranaMenu: PranaMenu | null = null;
+let menuOpenFailed = false;
+try {
+  pranaMenu = new PranaMenu({
+  player,
+  enemies,
+  net,
+  ui,
+  world,
+  sfx,
+  music,
+  onPause: () => {
+    if (mode !== 'play') return;
+    mode = 'pause';
+    music.setPaused(true);
+    touch.reset();
+    releaseLock();
+    ui.setPrompt(null);
+    doSave();
+  },
+  onResume: () => {
+    if (mode !== 'pause') return;
+    sfx.init();
+    music.setPaused(false);
+    mode = 'play';
+    requestLock();
+  },
+  onQuitToTitle: () => {
+    location.reload();
+  },
+});
+} catch (err) {
+  console.error("PranaMenu init failed", err);
+  pranaMenu = null;
+}
+
 const nameInput = document.getElementById('playername') as HTMLInputElement | null;
 if (nameInput) {
   try {
@@ -457,7 +495,6 @@ function startGame(useSave: boolean): void {
   if (nameInput) nameInput.value = net.name;
   net.start();
   ui.hideStart();
-  ui.showPause(false);
   mode = 'play';
   saveTimer = 0;
   requestLock();
@@ -470,16 +507,31 @@ function pauseGame(): void {
   music.setPaused(true);
   touch.reset();
   releaseLock();
-  ui.showPause(true);
   ui.setPrompt(null);
   doSave();
+}
+
+/** Buka Prana Menu sebagai jalur jeda utama. Jangan pernah jeda tanpa menu terlihat. */
+function openPranaMenu(): void {
+  if (mode !== 'play' && mode !== 'pause') return;
+  if (!pranaMenu || menuOpenFailed) return;
+  try {
+    pranaMenu.open();
+  } catch (err) {
+    console.error('PranaMenu open failed', err);
+    menuOpenFailed = true;
+    try {
+      pranaMenu.close();
+    } catch {
+      // abaikan
+    }
+  }
 }
 
 function resumeGame(): void {
   if (mode !== 'pause') return;
   sfx.init();
   music.setPaused(false);
-  ui.showPause(false);
   mode = 'play';
   requestLock();
 }
@@ -590,7 +642,7 @@ const touch = new TouchControls(canvas, {
   onSprintToggle: (on) => ui.setSprintActive(on),
   onSkill: () => player.trySkill(),
   onBurst: () => player.tryBurst(),
-  onPause: () => pauseGame(),
+  onPause: () => openPranaMenu(),
   onToggleMusic: () => toggleMusicMute(),
   onTouchMode: (on) => ui.setTouchMode(on),
   isPlaying: () => mode === 'play',
@@ -657,7 +709,16 @@ window.addEventListener('keydown', (e) => {
       return;
     }
     if (mode === 'play') {
-      pauseGame();
+      openPranaMenu();
+      return;
+    }
+    if (mode === 'pause') {
+      if (pranaMenu && pranaMenu.isOpen()) {
+        pranaMenu.close();
+      } else {
+        menuOpenFailed = false;
+        openPranaMenu();
+      }
       return;
     }
     return;
@@ -734,20 +795,16 @@ document.addEventListener('mousemove', (e) => {
 });
 
 document.addEventListener('pointerlockchange', () => {
+  // ESC saat pointer lock melepas kunci: buka menu, jangan jeda tanpa UI.
   if (!touch.active && document.pointerLockElement !== canvas && mode === 'play') {
-    pauseGame();
+    openPranaMenu();
   }
 });
 
 // Tombol overlay.
 document.getElementById('btnNew')!.addEventListener('click', () => startGame(false));
 document.getElementById('btnContinue')!.addEventListener('click', () => startGame(true));
-document.getElementById('btnResume')!.addEventListener('click', () => resumeGame());
-document.getElementById('btnReset')!.addEventListener('click', () => {
-  clearSave();
-  window.location.reload();
-});
-for (const id of ['start', 'pause']) {
+for (const id of ['start']) {
   document.getElementById(id)!.addEventListener('mousedown', (e) => e.stopPropagation());
 }
 
@@ -755,7 +812,7 @@ window.addEventListener('beforeunload', () => {
   if (mode !== 'start') doSave();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && mode === 'play') pauseGame();
+  if (document.hidden && mode === 'play') openPranaMenu();
 });
 
 // ---------- Kamera ----------
@@ -905,6 +962,11 @@ function frame(now: number): void {
 
   if (hitStopTimer > 0) hitStopTimer = Math.max(0, hitStopTimer - dt);
   const playerDt = hitStopTimer > 0 ? dt * 0.12 : dt;
+
+  // Jaring pengaman: jika mode pause tanpa menu terlihat, buka menunya.
+  if (mode === 'pause' && pranaMenu && !pranaMenu.isOpen() && !menuOpenFailed) {
+    openPranaMenu();
+  }
 
   if (mode === 'play') {
     if (!player.alive) ultiCamT = 0;

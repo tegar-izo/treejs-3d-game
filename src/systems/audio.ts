@@ -175,6 +175,69 @@ export class SFX {
     }
   }
 
+  playBurstElem(el: string): void {
+    switch (el) {
+      case 'anemo':
+        // Big swirling gale + rising chime
+        this.noise(1.1, 0.4, 280, 0, 2200, 1.4);
+        this.tone(392, 1175, 0.7, 'triangle', 0.2, 0);
+        this.tone(523, 1568, 0.8, 'sine', 0.16, 0.1);
+        this.tone(784, 2093, 0.9, 'sine', 0.12, 0.2);
+        break;
+      case 'geo':
+        // Massive stone slam + low rumble
+        this.tone(98, 30, 0.8, 'triangle', 0.4, 0);
+        this.tone(72, 28, 1.0, 'sawtooth', 0.24, 0.02);
+        this.noise(0.7, 0.42, 200, 0, 60, 0.8);
+        this.tone(392, 330, 0.5, 'sine', 0.14, 0.08);
+        break;
+      case 'electro':
+        // Storm thunder crack + multi zap
+        this.noise(0.5, 0.4, 2000, 0, 300, 1.2);
+        this.tone(1800, 180, 0.2, 'sawtooth', 0.26, 0);
+        this.tone(2600, 420, 0.14, 'square', 0.16, 0.02);
+        this.tone(2200, 220, 0.24, 'sawtooth', 0.26, 0.16);
+        this.noise(0.16, 0.26, 4200, 0.16, 900, 2.4);
+        break;
+      case 'dendro':
+        // Blooming chord + leaf rustle
+        this.noise(0.6, 0.18, 1200, 0, 2600, 1.1);
+        this.tone(392, 396, 0.5, 'triangle', 0.18, 0);
+        this.tone(494, 498, 0.5, 'triangle', 0.18, 0.08);
+        this.tone(587, 592, 0.55, 'triangle', 0.18, 0.16);
+        this.tone(784, 788, 0.6, 'sine', 0.16, 0.24);
+        this.tone(1175, 1179, 0.7, 'sine', 0.12, 0.32);
+        break;
+      case 'hydro':
+        // Deep wave surge + bubbly shimmer
+        this.noise(0.9, 0.42, 260, 0, 1500, 1.4);
+        this.noise(0.6, 0.24, 1500, 0.2, 420, 1.2);
+        this.tone(294, 587, 0.3, 'sine', 0.18, 0.05);
+        this.tone(440, 880, 0.34, 'sine', 0.16, 0.16);
+        this.tone(587, 1175, 0.36, 'sine', 0.14, 0.27);
+        break;
+      case 'pyro':
+        // Big fireball explosion + roaring crackle
+        this.tone(160, 34, 0.7, 'sawtooth', 0.34, 0);
+        this.tone(90, 30, 0.8, 'triangle', 0.36, 0.02);
+        this.noise(0.7, 0.46, 360, 0, 1800, 0.9);
+        this.noise(0.3, 0.22, 3000, 0.12, 1000, 2.0);
+        this.noise(0.34, 0.2, 2400, 0.32, 800, 1.8);
+        break;
+      case 'cryo':
+        // Huge frost shatter + crystalline chord
+        this.noise(0.7, 0.24, 2400, 0, 5200, 2.4);
+        this.tone(1319, 1319, 0.6, 'sine', 0.18, 0);
+        this.tone(1760, 1760, 0.66, 'triangle', 0.14, 0.05);
+        this.tone(2093, 2093, 0.72, 'sine', 0.15, 0.1);
+        this.tone(2637, 2637, 0.78, 'sine', 0.11, 0.16);
+        break;
+      default:
+        this.play('burst');
+        break;
+    }
+  }
+
   playSkillElem(el: string): void {
     switch (el) {
       case 'anemo':

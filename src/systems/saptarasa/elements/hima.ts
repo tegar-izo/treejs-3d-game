@@ -15,7 +15,7 @@ export const himaModule: ElementModule = {
     return {
       ok: true,
       element: 'hima',
-      skillName: 'Tombak Beku',
+      skillName: 'Semburan Hima',
       energyDelta: 0,
       cooldown: 6,
       effects: ['rapuh+1'],
@@ -27,7 +27,7 @@ export const himaModule: ElementModule = {
     return {
       ok: true,
       element: 'hima',
-      burstName: 'Ranah Ibnu Es',
+      burstName: 'Kapak Hima',
       energyDelta: 0,
       cooldown: 8,
       effects: ['domain'],

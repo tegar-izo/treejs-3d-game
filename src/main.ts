@@ -16,6 +16,10 @@ import { loadSave, writeSave, clearSave, type SaveData } from './save/save';
 import { Net, resolveNetUrl, resolvePlayerName, type NetAnim } from './network/net';
 import { RemotePlayers } from './network/remote';
 import { TouchControls } from './systems/touch';
+import { ENABLE_SAPTARASA_ENGINE } from './systems/saptarasa/featureFlag';
+import { SaptarasaBridge } from './entities/player/saptarasaBridge';
+import { SaptarasaHudAdapter } from './ui/saptarasaHudAdapter';
+import { runSaptarasaSmoke } from './systems/saptarasa/__tests__/smoke.test';
 
 // ---------- Renderer dan scene ----------
 
@@ -252,6 +256,15 @@ function addRupie(amount: number, pos?: THREE.Vector3): void {
 
 const enemies = new EnemyManager(scene, world, fx, sfx, hooks);
 player = new Player(scene, world, enemies, fx, sfx, hooks);
+
+// ---------- Saptarasa Engine (feature-flagged) ----------
+let saptarasaBridge: SaptarasaBridge | null = null;
+let saptarasaHud: SaptarasaHudAdapter | null = null;
+if (ENABLE_SAPTARASA_ENGINE) {
+  saptarasaBridge = new SaptarasaBridge(player, fx, sfx);
+  saptarasaHud = new SaptarasaHudAdapter(saptarasaBridge.engine);
+  saptarasaHud.attach();
+}
 
 // ---------- Multiplayer LAN ----------
 
@@ -918,6 +931,13 @@ function frame(now: number): void {
     if (player.attackTimer > prevAttackT + 0.001) net.sendAct('attack', player.attackIdx);
     if (player.castT >= 0 && prevCastT < 0) net.sendAct('cast', 0, player.castKind);
     enemies.update(worldDt, time);
+    if (saptarasaBridge) {
+      if (player.castT >= 0 && prevCastT < 0) {
+        if (player.castKind === 'burst') saptarasaBridge.onBurstCast();
+        else saptarasaBridge.onSkillCast();
+      }
+      saptarasaBridge.update(playerDt);
+    }
     world.update(worldDt, time, player.pos);
     fx.update(worldDt);
 
@@ -1020,6 +1040,7 @@ function frame(now: number): void {
   scene,
   net,
   remotes,
+  saptarasaSmoke: runSaptarasaSmoke,
   debug: {
     setCamYaw: (v: number) => {
       camYaw = v;

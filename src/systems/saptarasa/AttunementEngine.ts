@@ -7,6 +7,7 @@ import type {
   BurstCastResult,
 } from './types';
 import { EventBus } from './EventBus';
+import { SeededRng } from './SeededRng';
 
 const SHARED_SWITCH_CD = 1.8;
 const GEMA_SELARAS_DUR = 0.6;
@@ -25,6 +26,8 @@ export class AttunementEngine {
   private lastBurstElement: SaptarasaElementId | null = null;
   private lastBurstTime = -Infinity;
   private now = 0;
+  private rngSeed = 0;
+  private rng: SeededRng | null = null;
   private readonly bus: EventBus;
   private readonly ports: EnginePorts;
 
@@ -57,12 +60,25 @@ export class AttunementEngine {
   }
 
   update(dt: number): void {
+    this.step(dt);
+  }
+
+  /** Deterministic tick entry point (alias of update). */
+  step(dt: number, rngSeed?: number): void {
+    if (rngSeed !== undefined && rngSeed !== this.rngSeed) {
+      this.rngSeed = rngSeed;
+      this.rng = new SeededRng(rngSeed);
+    }
     if (this.switchCd > 0) this.switchCd = Math.max(0, this.switchCd - dt);
     if (this.gemaT > 0) this.gemaT = Math.max(0, this.gemaT - dt);
     if (this.retakT > 0) {
       this.retakT = Math.max(0, this.retakT - dt);
       if (this.retakT <= 0) this.retakMultiplier = 1.0;
     }
+  }
+
+  tick(dt: number, rngSeed?: number): void {
+    this.step(dt, rngSeed);
   }
 
   getEventBus(): EventBus {

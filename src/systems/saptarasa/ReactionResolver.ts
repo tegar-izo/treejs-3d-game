@@ -15,36 +15,36 @@ interface ReactionDef {
 
 const REACTIONS: Record<string, ReactionDef> = {
   // Amplifying
-  'tirta+agni': { name: 'Uap Bara (Wap-Agni)', category: 'amplifying', bonus: 90, multiplier: 1.25 },
-  'hima+agni': { name: 'Kejut Termal (Tapa-Dingin)', category: 'amplifying', bonus: 120, multiplier: 1.35 },
+  "agni+tirta": { name: "Uap Bara (Wap-Agni)", category: "amplifying", bonus: 90, multiplier: 1.25 },
+  "agni+hima": { name: "Kejut Termal (Tapa-Dingin)", category: "amplifying", bonus: 120, multiplier: 1.35 },
   // Transformative
-  'vajra+agni': { name: 'Ledak Kilat (Agni-Petir)', category: 'transformative', bonus: 100, multiplier: 1.0 },
-  'vajra+tirta': { name: 'Arus Liar (Samber-Banyu)', category: 'transformative', bonus: 100, multiplier: 1.0 },
+  "agni+vajra": { name: "Ledak Kilat (Agni-Petir)", category: "transformative", bonus: 100, multiplier: 1.0 },
+  "tirta+vajra": { name: "Arus Liar (Samber-Banyu)", category: "transformative", bonus: 100, multiplier: 1.0 },
   // Control
-  'hima+tirta': { name: 'Belenggu Es (Beku-Tirta)', category: 'control', bonus: 80, multiplier: 1.0 },
+  "hima+tirta": { name: "Belenggu Es (Beku-Tirta)", category: "control", bonus: 80, multiplier: 1.0 },
   // Debuff
-  'hima+vajra': { name: 'Pecah Lintang (Surya-Lintang)', category: 'debuff', bonus: 70, multiplier: 1.0 },
+  "hima+vajra": { name: "Pecah Lintang (Surya-Lintang)", category: "debuff", bonus: 70, multiplier: 1.0 },
   // Swirl (Bayu)
-  'bayu+agni': { name: 'Angin Gema (Pawana-Gema)', category: 'swirl', bonus: 70, multiplier: 1.0 },
-  'bayu+tirta': { name: 'Angin Gema (Pawana-Gema)', category: 'swirl', bonus: 70, multiplier: 1.0 },
-  'bayu+vajra': { name: 'Angin Gema (Pawana-Gema)', category: 'swirl', bonus: 70, multiplier: 1.0 },
-  'bayu+hima': { name: 'Angin Gema (Pawana-Gema)', category: 'swirl', bonus: 70, multiplier: 1.0 },
+  "agni+bayu": { name: "Angin Gema (Pawana-Gema)", category: "swirl", bonus: 70, multiplier: 1.0 },
+  "bayu+tirta": { name: "Angin Gema (Pawana-Gema)", category: "swirl", bonus: 70, multiplier: 1.0 },
+  "bayu+vajra": { name: "Angin Gema (Pawana-Gema)", category: "swirl", bonus: 70, multiplier: 1.0 },
+  "bayu+hima": { name: "Angin Gema (Pawana-Gema)", category: "swirl", bonus: 70, multiplier: 1.0 },
   // Defensive (Bhumi)
-  'bhumi+agni': { name: 'Kristal Prasasti (Sila-Raksa)', category: 'defensive', bonus: 60, multiplier: 1.0 },
-  'bhumi+tirta': { name: 'Kristal Prasasti (Sila-Raksa)', category: 'defensive', bonus: 60, multiplier: 1.0 },
-  'bhumi+vajra': { name: 'Kristal Prasasti (Sila-Raksa)', category: 'defensive', bonus: 60, multiplier: 1.0 },
-  'bhumi+hima': { name: 'Kristal Prasasti (Sila-Raksa)', category: 'defensive', bonus: 60, multiplier: 1.0 },
+  "agni+bhumi": { name: "Kristal Prasasti (Sila-Raksa)", category: "defensive", bonus: 60, multiplier: 1.0 },
+  "bhumi+tirta": { name: "Kristal Prasasti (Sila-Raksa)", category: "defensive", bonus: 60, multiplier: 1.0 },
+  "bhumi+vajra": { name: "Kristal Prasasti (Sila-Raksa)", category: "defensive", bonus: 60, multiplier: 1.0 },
+  "bhumi+hima": { name: "Kristal Prasasti (Sila-Raksa)", category: "defensive", bonus: 60, multiplier: 1.0 },
   // Catalyst (Vana)
-  'vana+tirta': { name: 'Tunas Subur', category: 'catalyst', bonus: 80, multiplier: 1.0 },
-  'vana+vajra': { name: 'Sekam Menyala', category: 'catalyst', bonus: 80, multiplier: 1.0 },
-  'vana+agni': { name: 'Sekam Hangus', category: 'catalyst', bonus: 90, multiplier: 1.0 },
-  'vana+hima': { name: 'Embun Beku Rimba', category: 'catalyst', bonus: 80, multiplier: 1.0 },
+  "tirta+vana": { name: "Tunas Subur", category: "catalyst", bonus: 80, multiplier: 1.0 },
+  "vajra+vana": { name: "Sekam Menyala", category: "catalyst", bonus: 80, multiplier: 1.0 },
+  "agni+vana": { name: "Sekam Hangus", category: "catalyst", bonus: 90, multiplier: 1.0 },
+  "hima+vana": { name: "Embun Beku Rimba", category: "catalyst", bonus: 80, multiplier: 1.0 },
 };
 
 const HARMONI_PUNCAK: Record<string, ReactionDef> = {
-  'agni+bayu': { name: 'Pijar Badai', category: 'harmoni-puncak', bonus: 150, multiplier: 1.5, isHarmoniPuncak: true },
-  'bayu+bhumi': { name: 'Badai Prasasti', category: 'harmoni-puncak', bonus: 140, multiplier: 1.4, isHarmoniPuncak: true },
-  'vana+vajra': { name: 'Rimbun Guntur', category: 'harmoni-puncak', bonus: 160, multiplier: 1.6, isHarmoniPuncak: true },
+  "agni+bayu": { name: "Pijar Badai", category: "harmoni-puncak", bonus: 150, multiplier: 1.5, isHarmoniPuncak: true },
+  "bayu+bhumi": { name: "Badai Prasasti", category: "harmoni-puncak", bonus: 140, multiplier: 1.4, isHarmoniPuncak: true },
+  "vajra+vana": { name: "Rimbun Guntur", category: "harmoni-puncak", bonus: 160, multiplier: 1.6, isHarmoniPuncak: true },
 };
 
 function reactionKey(a: SaptarasaElementId, b: SaptarasaElementId): string {
@@ -55,6 +55,17 @@ export class ReactionResolver {
   private icd = new Map<string, number>();
   private reactedThisFrame = new Set<string>();
   private currentFrame = -1;
+  // Reusable result objects to avoid per-call allocation in hot path.
+  private reactionResult: ReactionEvent = {
+    key: '',
+    name: '',
+    category: 'amplifying',
+    elements: ['agni', 'agni'],
+    bonus: 0,
+    multiplier: 1,
+    timestamp: 0,
+  };
+  private engineResult: EngineEvent = { type: 'reaction:triggered', timestamp: 0 };
 
   constructor(private emit?: (event: EngineEvent) => void) {}
 
@@ -109,27 +120,29 @@ export class ReactionResolver {
     this.markReacted(aura, trigger, targetId);
     this.setIcd(targetId, 1.0);
 
-    const event: ReactionEvent = {
-      key,
-      name: def.name,
-      category: def.category,
-      elements: [aura, trigger].sort() as [SaptarasaElementId, SaptarasaElementId],
-      bonus: def.bonus,
-      multiplier: def.multiplier * (options.retakMultiplier ?? 1.0),
-      targetId,
-      timestamp: options.timestamp,
-      isHarmoniPuncak: def.isHarmoniPuncak,
-    };
+    // Reuse pooled objects (zero-allocation hot path).
+    const first = aura <= trigger ? aura : trigger;
+    const second = aura <= trigger ? trigger : aura;
+    const r = this.reactionResult;
+    r.key = key;
+    r.name = def.name;
+    r.category = def.category;
+    r.elements[0] = first;
+    r.elements[1] = second;
+    r.bonus = def.bonus;
+    r.multiplier = def.multiplier * (options.retakMultiplier ?? 1.0);
+    r.targetId = targetId;
+    r.timestamp = options.timestamp;
+    r.isHarmoniPuncak = def.isHarmoniPuncak;
 
-    const engineEvent: EngineEvent = {
-      type: 'reaction:triggered',
-      element: trigger,
-      reaction: event,
-      timestamp: options.timestamp,
-    };
-    this.emit?.(engineEvent);
+    const e = this.engineResult;
+    e.type = 'reaction:triggered';
+    e.element = trigger;
+    e.reaction = r;
+    e.timestamp = options.timestamp;
+    this.emit?.(e);
 
-    return event;
+    return r;
   }
 
   clear(): void {

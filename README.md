@@ -100,4 +100,5 @@ Progres disimpan di localStorage browser: posisi, elemen aktif, HP, energi, rupi
 - `src/core/config.ts` — konfigurasi dan elemen
 - `src/systems/music.ts` — musik klasik
 - `src/systems/touch.ts` — kontrol sentuh
+- `src/systems/quests.ts` — sistem quest NPC dan progres misi
 - `src/save/save.ts` — simpanan localStorage

@@ -1,4 +1,4 @@
-import { CONFIG, type ElementId } from './config';
+import { CONFIG, type ElementId } from '../core/config';
 
 export interface SaveData {
   version: 1;

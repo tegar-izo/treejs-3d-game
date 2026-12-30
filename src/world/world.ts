@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import { PLACES, RUINS_Y, VILLAGE_Y, WORLD_HALF, slopeAt, terrainHeight, WATER_LEVEL } from './terrain';
-import { CONFIG } from './config';
-import type { SaveData } from './save';
-import { pbrTex, tex, waterNormalTex } from './textures';
+import { PLACES, RUINS_Y, VILLAGE_Y, WORLD_HALF, slopeAt, terrainHeight, WATER_LEVEL } from '../terrain/terrain';
+import { CONFIG } from '../core/config';
+import type { SaveData } from '../save/save';
+import { pbrTex, tex, waterNormalTex } from '../textures/textures';
 
 export interface Waypoint {
   id: string;

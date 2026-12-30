@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { terrainHeight, PLACES, RUINS_Y } from './terrain';
-import { CONFIG, ELEMENT_BY_ID, type ElementId } from './config';
-import type { FX } from './fx';
-import type { World } from './world';
-import type { SFX } from './audio';
-import { pbrTex } from './textures';
+import { terrainHeight, PLACES, RUINS_Y } from '../terrain/terrain';
+import { CONFIG, ELEMENT_BY_ID, type ElementId } from '../core/config';
+import type { FX } from '../systems/fx';
+import type { World } from '../world/world';
+import type { SFX } from '../systems/audio';
+import { pbrTex } from '../textures/textures';
 
 export type EnemyType = 'slime' | 'goblin' | 'boss';
 export type DamageSource = 'attack' | 'skill' | 'burst' | 'reaction' | 'burn';

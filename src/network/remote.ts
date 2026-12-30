@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Character } from './character';
-import { CONFIG, ELEMENT_BY_ID, type ElementId } from './config';
-import { SwordTrail } from './fx';
+import { Character } from '../entities/character';
+import { CONFIG, ELEMENT_BY_ID, type ElementId } from '../core/config';
+import { SwordTrail } from '../systems/fx';
 import type { NetAnim, NetPlayer } from './net';
 
 const CAST_DUR = { skill: 0.42, burst: 0.62 } as const;

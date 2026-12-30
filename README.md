@@ -84,16 +84,20 @@ Progres disimpan di localStorage browser: posisi, elemen aktif, HP, energi, rupi
 
 ## Struktur kode
 
-- `src/terrain.ts` — bentuk pulau (rumus tinggi tanah)
-- `src/world.ts` — langit, hari-malam, tumbuhan, desa, reruntuhan, patung, peti, obor, titik teleport
-- `src/textures.ts` — tekstur prosedural dari canvas (tanah, batu, kayu, atap, air)
-- `src/character.ts` — model chibi, pedang, dan animasi karakter
-- `src/player.ts` — gerak, panjat, meluncur, serangan, 7 skill, 7 burst, rupie
-- `src/net.ts` — klien WebSocket multiplayer
-- `src/remote.ts` — karakter pemain lain dan label namanya
+- `src/terrain/terrain.ts` — bentuk pulau (rumus tinggi tanah)
+- `src/world/world.ts` — langit, hari-malam, tumbuhan, desa, reruntuhan, patung, peti, obor, titik teleport
+- `src/textures/textures.ts` — tekstur prosedural dari canvas (tanah, batu, kayu, atap, air)
+- `src/entities/character.ts` — model chibi, pedang, dan animasi karakter
+- `src/entities/player.ts` — gerak, panjat, meluncur, serangan, 7 skill, 7 burst, rupie
+- `src/network/net.ts` — klien WebSocket multiplayer
+- `src/network/remote.ts` — karakter pemain lain dan label namanya
 - `server.mjs` — server LAN: berkas statis `dist/` dan relay WebSocket `/ws`
-- `src/enemies.ts` — slime, goblin, bos, reaksi elemen
-- `src/fx.ts` — efek visual
-- `src/audio.ts` — efek suara WebAudio
-- `src/ui.ts` — HUD, minimap, dialog, panel teleport
+- `src/entities/enemies.ts` — slime, goblin, bos, reaksi elemen
+- `src/systems/fx.ts` — efek visual
+- `src/systems/audio.ts` — efek suara WebAudio
+- `src/ui/ui.ts` — HUD, minimap, dialog, panel teleport
 - `src/main.ts` — kamera, input, loop utama, simpan-muat, rupie, multiplayer
+- `src/core/config.ts` — konfigurasi dan elemen
+- `src/systems/music.ts` — musik klasik
+- `src/systems/touch.ts` — kontrol sentuh
+- `src/save/save.ts` — simpanan localStorage

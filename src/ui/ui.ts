@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { ELEMENTS, ELEMENT_BY_ID, CONFIG, type ElementId } from './config';
-import { terrainHeight, slopeAt } from './terrain';
-import type { Waypoint, Chest } from './world';
-import type { Enemy } from './enemies';
+import { ELEMENTS, ELEMENT_BY_ID, CONFIG, type ElementId } from '../core/config';
+import { terrainHeight, slopeAt } from '../terrain/terrain';
+import type { Waypoint, Chest } from '../world/world';
+import type { Enemy } from '../entities/enemies';
 
 export interface HudFrame {
   hp: number;

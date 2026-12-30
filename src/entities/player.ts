@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { Character, type AnimMode } from './character';
-import { CONFIG, ELEMENT_BY_ID, type ElementId } from './config';
-import { terrainHeight, slopeAt, WATER_LEVEL } from './terrain';
+import { CONFIG, ELEMENT_BY_ID, type ElementId } from '../core/config';
+import { terrainHeight, slopeAt, WATER_LEVEL } from '../terrain/terrain';
 import type { EnemyManager, Enemy, CombatHooks } from './enemies';
-import { SwordTrail, type FX } from './fx';
-import type { SFX } from './audio';
-import type { World } from './world';
+import { SwordTrail, type FX } from '../systems/fx';
+import type { SFX } from '../systems/audio';
+import type { World } from '../world/world';
 
 export interface PlayerInput {
   forward: boolean;

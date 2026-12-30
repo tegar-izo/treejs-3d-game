@@ -2,19 +2,19 @@ import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import './style.css';
-import { CONFIG, ELEMENT_BY_ID, ELEMENT_ORDER, type ElementId } from './config';
-import { terrainHeight, WORLD_HALF } from './terrain';
-import { World } from './world';
-import { FX } from './fx';
-import { SFX } from './audio';
-import { ClassicalMusic, type MusicMood } from './music';
-import { EnemyManager, type CombatHooks } from './enemies';
-import { Player, SPAWN_POINT, type PlayerInput } from './player';
-import { UI } from './ui';
-import { loadSave, writeSave, clearSave, type SaveData } from './save';
-import { Net, resolveNetUrl, resolvePlayerName, type NetAnim } from './net';
-import { RemotePlayers } from './remote';
-import { TouchControls } from './touch';
+import { CONFIG, ELEMENT_BY_ID, ELEMENT_ORDER, type ElementId } from './core/config';
+import { terrainHeight, WORLD_HALF } from './terrain/terrain';
+import { World } from './world/world';
+import { FX } from './systems/fx';
+import { SFX } from './systems/audio';
+import { ClassicalMusic, type MusicMood } from './systems/music';
+import { EnemyManager, type CombatHooks } from './entities/enemies';
+import { Player, SPAWN_POINT, type PlayerInput } from './entities/player';
+import { UI } from './ui/ui';
+import { loadSave, writeSave, clearSave, type SaveData } from './save/save';
+import { Net, resolveNetUrl, resolvePlayerName, type NetAnim } from './network/net';
+import { RemotePlayers } from './network/remote';
+import { TouchControls } from './systems/touch';
 
 // ---------- Renderer dan scene ----------
 

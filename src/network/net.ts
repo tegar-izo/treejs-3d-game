@@ -26,6 +26,7 @@ export interface NetHandlers {
   onAdd(p: NetPlayer): void;
   onState(p: NetPlayer): void;
   onAct(id: number, kind: string, idx: number, cast: string | null, element: string): void;
+  onEnemyHit?(enemyId: number, dmg: number, hp: number): void;
   onLeave(id: number): void;
   onStatus(connected: boolean): void;
 }
@@ -47,11 +48,13 @@ export function resolveNetUrl(): string {
 export class Net {
   id = 0;
   connected = false;
+  latencyMs: number | null = null;
   private ws: WebSocket | null = null;
   private started = false;
   private retryT = 0;
   private retryMs = 1500;
   private sendT = 0;
+  private pingT = 0;
   private lastEl = 'anemo';
 
   constructor(
@@ -69,6 +72,7 @@ export class Net {
   stop(): void {
     this.started = false;
     this.connected = false;
+    this.latencyMs = null;
     try {
       this.ws?.close();
     } catch {
@@ -90,8 +94,10 @@ export class Net {
       this.connected = true;
       this.retryMs = 1500;
       this.sendT = 0;
+      this.pingT = 0;
       this.handlers.onStatus(true);
       this.raw({ t: 'hello', name: this.name, element: this.lastEl });
+      this.raw({ t: 'ping', ts: Date.now() });
     };
     ws.onmessage = (ev) => {
       let m: Record<string, unknown>;
@@ -117,6 +123,14 @@ export class Net {
         case 'act':
           this.handlers.onAct(Number(m.id) || 0, String(m.kind || ''), Number(m.idx) || 0, m.cast ? String(m.cast) : null, String(m.element || ''));
           break;
+        case 'enemyHit':
+          this.handlers.onEnemyHit?.(Number(m.enemyId) || 0, Number(m.dmg) || 0, Number(m.hp) || 0);
+          break;
+        case 'pong': {
+          const ts = Number(m.ts);
+          if (Number.isFinite(ts) && ts > 0) this.latencyMs = Math.max(0, Math.round(Date.now() - ts));
+          break;
+        }
         case 'leave':
           this.handlers.onLeave(Number(m.id) || 0);
           break;
@@ -135,6 +149,7 @@ export class Net {
       this.id = 0;
       const was = this.connected;
       this.connected = false;
+      this.latencyMs = null;
       if (was) this.handlers.onStatus(false);
       if (this.started) this.scheduleRetry();
     };
@@ -155,6 +170,12 @@ export class Net {
     this.raw({ t: 'act', kind, idx, cast });
   }
 
+  /** Kirim hasil damage musuh/boss untuk sinkronisasi co-op. */
+  sendEnemyHit(enemyId: number, dmg: number, hp: number): void {
+    if (!this.connected || !(dmg > 0)) return;
+    this.raw({ t: 'enemyHit', enemyId, dmg: Math.round(dmg), hp: Math.max(0, Math.round(hp)) });
+  }
+
   /** Panggil tiap frame. State dikirim 12,5 kali per detik saat terhubung. */
   update(dt: number, s: NetState | null): void {
     if (!this.started) return;
@@ -162,6 +183,11 @@ export class Net {
       this.retryT -= dt;
       if (this.retryT <= 0) this.open();
       return;
+    }
+    this.pingT -= dt;
+    if (this.pingT <= 0) {
+      this.pingT = 3;
+      this.raw({ t: 'ping', ts: Date.now() });
     }
     if (!s) return;
     this.lastEl = s.el;

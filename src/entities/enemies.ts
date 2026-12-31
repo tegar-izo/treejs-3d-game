@@ -20,6 +20,8 @@ export interface CombatHooks {
   onBossDefeated(): void;
   onEnemyKilled?: (type: EnemyType, name: string) => void;
   onBossPhase?: (title: string, subtitle: string, enraged: boolean) => void;
+  onReaction?: (name: string, css: string) => void;
+  onEnemyDamaged?: (enemyId: number, dmg: number, hp: number) => void;
   addRupie(amount: number, pos?: THREE.Vector3): void;
   playerPos(): THREE.Vector3;
   onUltiStart?: (elemName: string, burstName: string, css: string) => void;
@@ -990,7 +992,7 @@ export class EnemyManager {
 
   // ---------- Damage ----------
 
-  damage(e: Enemy, amount: number, element: ElementId | null, opts: { source?: DamageSource; from?: THREE.Vector3; knockback?: number; noReaction?: boolean } = {}): void {
+  damage(e: Enemy, amount: number, element: ElementId | null, opts: { source?: DamageSource; from?: THREE.Vector3; knockback?: number; noReaction?: boolean; remote?: boolean } = {}): void {
     if (!e.alive) return;
     this.hooks.onCombatEvent?.();
     const source = opts.source ?? 'skill';
@@ -1038,8 +1040,14 @@ export class EnemyManager {
       const rgbonus = e.staggerT > 0 ? reactionBonus * 1.5 : reactionBonus;
       e.hp -= rgbonus;
       this.hooks.number(top.clone().add(new THREE.Vector3(0, 0.6, 0)), `${reactionName} ${Math.round(rgbonus)}`, '#ffe08a', true);
+      this.hooks.onReaction?.(reactionName, css);
       this.audio.play('reaction');
       this.hooks.hitStop?.(0.05);
+    }
+
+    if (!opts.remote) {
+      const totalDmg = dmg + (reactionName ? (e.staggerT > 0 ? reactionBonus * 1.5 : reactionBonus) : 0);
+      this.hooks.onEnemyDamaged?.(e.id, totalDmg, Math.max(0, e.hp));
     }
 
     if (opts.knockback && e.type !== 'boss' && !e.freezeT && !e.rootT) {
@@ -1074,6 +1082,23 @@ export class EnemyManager {
       }
     }
 
+    if (e.hp <= 0) this.kill(e);
+  }
+
+  /** Terapkan damage dari pemain lain (co-op) tanpa memancarkan ulang ke server. */
+  applyRemoteHit(enemyId: number, dmg: number, hp: number): void {
+    const e = this.list.find((x) => x.id === enemyId);
+    if (!e || !e.alive) return;
+    e.hp = Math.min(e.hp, Math.max(0, hp));
+    e.hitFlashT = 0.14;
+    e.aggro = true;
+    const top = new THREE.Vector3(e.pos.x, e.pos.y + (e.type === 'boss' ? 6.4 : 1.9), e.pos.z);
+    if (dmg > 0) this.hooks.number(top, String(Math.round(dmg)), '#cfe4ff', false);
+    if (e.type === 'boss' && !e.enraged && e.hp > 0 && e.hp / e.maxHp <= CONFIG.enemies.boss.enrageAt) {
+      e.enraged = true;
+      this.setBossEnragedVisual(e, true);
+      this.hooks.onBossPhase?.('GOLEM MURKA', 'Kekuatan Kuno Bangkit!', true);
+    }
     if (e.hp <= 0) this.kill(e);
   }
 

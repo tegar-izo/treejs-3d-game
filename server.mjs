@@ -30,6 +30,18 @@ const MIME = {
 
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent((req.url || '/').split('?')[0]);
+  if (p === '/api/status') {
+    let players = 0;
+    for (const ws of wss.clients) {
+      if (ws.readyState === 1 && ws.player) players++;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
+    res.end(JSON.stringify({ ok: true, players }));
+    return;
+  }
   if (p === '/') p = '/index.html';
   const file = path.join(DIST, path.normalize(p));
   if (!file.startsWith(DIST)) {
@@ -83,6 +95,11 @@ wss.on('connection', (ws) => {
     }
     if (!m || typeof m !== 'object') return;
 
+    if (m.t === 'ping') {
+      send(ws, { t: 'pong', ts: m.ts });
+      return;
+    }
+
     if (m.t === 'hello') {
       if (ws.player) return;
       ws.player = { id: nextId++, name: cleanName(m.name), element: cleanName(m.element).slice(0, 12) || 'anemo', state: null };
@@ -128,6 +145,12 @@ wss.on('connection', (ws) => {
       if (!kind) return;
       const cast = m.cast === 'burst' || m.cast === 'skill' ? m.cast : null;
       broadcast({ t: 'act', id: ws.player.id, kind, idx: Number(m.idx) | 0, cast, element: ws.player.element }, ws);
+    } else if (m.t === 'enemyHit') {
+      const enemyId = Number(m.enemyId);
+      const dmg = Number(m.dmg);
+      const hp = Number(m.hp);
+      if (!Number.isInteger(enemyId) || enemyId < 0 || !Number.isFinite(dmg) || dmg <= 0 || !Number.isFinite(hp) || hp < 0) return;
+      broadcast({ t: 'enemyHit', from: ws.player.id, enemyId, dmg: Math.round(dmg), hp: Math.round(hp) }, ws);
     }
   });
 

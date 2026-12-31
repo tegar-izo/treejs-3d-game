@@ -62,7 +62,8 @@ Catatan:
 | E | skill elemen |
 | Q | burst (butuh energi penuh) |
 | Klik kanan | dash singkat (kebal saat dash) |
-| F | bicara dengan penduduk / teleport di titik teleport |
+| F | bicara dengan penduduk / buka kios Pedagang Sari / teleport di titik teleport |
+| H | minum Ramuan Prana (+400 HP) |
 | 1–7 atau klik ikon kanan atas | ganti elemen (jeda 3,5 detik) |
 | Esc | buka/tutup menu Saptarasa (SAO-style); jeda game |
 
@@ -101,6 +102,8 @@ Progres disimpan di localStorage browser: posisi, elemen aktif, HP, energi, rupi
 
 - `src/terrain/terrain.ts` — bentuk pulau (rumus tinggi tanah)
 - `src/world/world.ts` — langit, hari-malam, tumbuhan, desa, reruntuhan, patung, peti, obor, titik teleport
+- `src/world/nusantaraLandmarks.ts` — landmark prosedural PBR Nusantara (Gapura Candi Bentar, Bale Bengong, Beringin Keramat, Umbul-Umbul)
+- `src/world/externalProps.ts` — pemuat asinkron properti 3D GLB/glTF (atribusi CC-BY-4.0 & CC0 di `public/assets/models/ATTRIBUTION.md`)
 - `src/textures/textures.ts` — tekstur prosedural dari canvas (tanah, batu, kayu, atap, air)
 - `src/entities/character.ts` — model chibi, pedang, dan animasi karakter
 - `src/entities/player.ts` — gerak, panjat, meluncur, serangan, 7 skill, 7 burst, rupie
@@ -116,4 +119,14 @@ Progres disimpan di localStorage browser: posisi, elemen aktif, HP, energi, rupi
 - `src/systems/music.ts` — musik klasik
 - `src/systems/touch.ts` — kontrol sentuh
 - `src/systems/quests.ts` — sistem quest NPC dan progres misi
+- `src/systems/progression.ts` — level, XP, ramuan, tempa senjata, dan kosmetik jubah
+- `src/ui/shop/` — antarmuka kios Pedagang Sari (toko Rupie)
 - `src/save/save.ts` — simpanan localStorage
+- `vite.config.ts` — pemisahan chunk vendor (`three`)
+
+## Pengujian
+
+```bash
+npm test
+npm run build
+```

@@ -29,6 +29,8 @@ export class Player {
   pos = new THREE.Vector3(SPAWN_POINT.x, terrainHeight(SPAWN_POINT.x, SPAWN_POINT.z), SPAWN_POINT.z);
   facing = Math.PI;
   hp = CONFIG.maxHp;
+  maxHp = CONFIG.maxHp;
+  atkMult = 1;
   shield = 0;
   shieldT = 0;
   stamina = CONFIG.maxStamina;
@@ -357,10 +359,14 @@ export class Player {
     }
   }
 
+  setCloakOverride(hex: number | null): void {
+    this.char.setCloakOverride(hex, ELEMENT_BY_ID[this.element].hex);
+  }
+
   heal(amount: number): void {
     if (!this.alive) return;
     const before = this.hp;
-    this.hp = Math.min(CONFIG.maxHp, this.hp + amount);
+    this.hp = Math.min(this.maxHp, this.hp + amount);
     if (this.hp > before) {
       this.hooks.number(new THREE.Vector3(this.pos.x, this.pos.y + 2.0, this.pos.z), `+${Math.round(this.hp - before)}`, ELEMENT_BY_ID.dendro.css, false);
     }
@@ -456,7 +462,7 @@ export class Player {
             e.group.position.x = nx;
             e.group.position.z = nz;
           }
-          E.damage(e, 95, 'anemo', { source: 'skill', from: p, knockback: 0 });
+          E.damage(e, 95 * this.atkMult, 'anemo', { source: 'skill', from: p, knockback: 0 });
           hitAny = true;
         }
         break;
@@ -469,7 +475,7 @@ export class Player {
         this.fx.burst(p.clone().add(up.clone().multiplyScalar(0.5)), color, 22, 7, 0.7, 0.32, 8, 0.4);
         this.hooks.shake(0.4);
         for (const e of E.inRadius(p, 5.4)) {
-          E.damage(e, 120, 'geo', { source: 'skill', from: p, knockback: 1.5 });
+          E.damage(e, 120 * this.atkMult, 'geo', { source: 'skill', from: p, knockback: 1.5 });
           hitAny = true;
         }
         break;
@@ -507,7 +513,7 @@ export class Player {
           const e = targets[i];
           const to = new THREE.Vector3(e.pos.x, e.pos.y + 1.2, e.pos.z);
           this.fx.electroChainFx(prev, to, color);
-          E.damage(e, i === 0 ? 105 : 95, 'electro', { source: 'skill', from: p });
+          E.damage(e, (i === 0 ? 105 : 95) * this.atkMult, 'electro', { source: 'skill', from: p });
           hitAny = true;
           prev = to;
         }
@@ -518,7 +524,7 @@ export class Player {
         this.fx.ring(p, color, 6.4, 0.6);
         this.fx.burst(p.clone().add(up.clone().multiplyScalar(0.4)), color, 18, 5, 0.8, 0.3, 3);
         for (const e of E.inRadius(p, 6.4)) {
-          E.damage(e, 80, 'dendro', { source: 'skill', from: p });
+          E.damage(e, 80 * this.atkMult, 'dendro', { source: 'skill', from: p });
           hitAny = true;
           if (e.alive) e.rootT = Math.max(e.rootT, 2.0);
           if (e.alive && Math.random() < 0.15) e.freezeT = Math.max(e.freezeT, 1.0);
@@ -539,7 +545,7 @@ export class Player {
           const dz = e.pos.z - p.z;
           const d = Math.hypot(dx, dz) || 1;
           if (d > 1.2 && (dx * f.x + dz * f.z) / d < dotMin) continue;
-          E.damage(e, 120, 'hydro', { source: 'skill', from: p });
+          E.damage(e, 120 * this.atkMult, 'hydro', { source: 'skill', from: p });
           hitAny = true;
           if (e.alive && e.type !== 'boss') {
             const nx = e.pos.x + (dx / d) * 5;
@@ -557,7 +563,7 @@ export class Player {
         this.hooks.shake(0.25);
         E.addZone({ pos: p.clone(), r: 4.2, el: 'pyro', dmg: 60, interval: 0.5, dur: 5, source: 'skill' });
         for (const e of E.inRadius(p, 4.2)) {
-          E.damage(e, 130, 'pyro', { source: 'skill', from: p, knockback: 1.0 });
+          E.damage(e, 130 * this.atkMult, 'pyro', { source: 'skill', from: p, knockback: 1.0 });
           hitAny = true;
           if (e.alive) {
             e.burnT = Math.max(e.burnT, 4);
@@ -583,7 +589,7 @@ export class Player {
           const dz = e.pos.z - p.z;
           const d = Math.hypot(dx, dz) || 1;
           if (d > 1.2 && (dx * f.x + dz * f.z) / d < dotMin) continue;
-          E.damage(e, 100, 'cryo', { source: 'skill', from: p });
+          E.damage(e, 100 * this.atkMult, 'cryo', { source: 'skill', from: p });
           hitAny = true;
           if (e.alive && e.freezeT <= 0) e.slowT = Math.max(e.slowT, 5);
         }
@@ -625,7 +631,7 @@ export class Player {
         this.hooks.shake(0.7);
         this.fx.flash(p.clone().add(up.clone().multiplyScalar(1.0)), color, 3.4, 0.45);
         const geoTargets = E.inRadius(p, 8.4);
-        for (const e of geoTargets) E.damage(e, 330, 'geo', { source: 'burst', from: p, knockback: 2 });
+        for (const e of geoTargets) E.damage(e, 330 * this.atkMult, 'geo', { source: 'burst', from: p, knockback: 2 });
         E.addZone({
           pos: p.clone(),
           r: 4,
@@ -648,7 +654,7 @@ export class Player {
           const to = new THREE.Vector3(e.pos.x, e.pos.y + 1.0, e.pos.z);
           this.fx.bolt(new THREE.Vector3(e.pos.x + (Math.random() - 0.5) * 4, e.pos.y + 15, e.pos.z + (Math.random() - 0.5) * 4), to, color, 0.35);
           this.fx.burst(to, color, 12, 5, 0.5, 0.28, 2);
-          E.damage(e, 310, 'electro', { source: 'burst', from: p });
+          E.damage(e, 310 * this.atkMult, 'electro', { source: 'burst', from: p });
         }
         E.addZone({
           pos: p.clone(),
@@ -728,7 +734,7 @@ export class Player {
         this.hooks.shake(0.8);
         const pyroTargets = E.inRadius(c, 8.3);
         for (const e of pyroTargets) {
-          E.damage(e, 330, 'pyro', { source: 'burst', from: c, knockback: 2 });
+          E.damage(e, 330 * this.atkMult, 'pyro', { source: 'burst', from: c, knockback: 2 });
           if (e.alive) {
             e.burnT = Math.max(e.burnT, 5);
             e.burnDps = Math.max(e.burnDps, 25);
@@ -761,7 +767,7 @@ export class Player {
         }
         const cryoTargets = E.inRadius(p, 9.2);
         for (const e of cryoTargets) {
-          E.damage(e, 290, 'cryo', { source: 'burst', from: p });
+          E.damage(e, 290 * this.atkMult, 'cryo', { source: 'burst', from: p });
           if (e.alive) e.freezeT = Math.max(e.freezeT, e.type === 'boss' ? 1.0 : 1.8);
         }
         E.addZone({
@@ -814,7 +820,7 @@ export class Player {
         const dot = (dx * f.x + dz * f.z) / d;
         if (d > 1.0 && d > e.radius * 0.5 && dot < Math.cos(CONFIG.attackArc / 2)) continue;
       }
-      this.enemies.damage(e, CONFIG.attackDamage[idx], this.element, {
+      this.enemies.damage(e, CONFIG.attackDamage[idx] * this.atkMult, this.element, {
         source: 'attack',
         from: p,
         knockback: isSlam ? 1.45 : isSpin ? 0.6 : 0.25,
@@ -891,7 +897,7 @@ export class Player {
       this.deathT += dt;
       if (this.deathT >= 1.6) {
         this.alive = true;
-        this.hp = CONFIG.maxHp;
+        this.hp = this.maxHp;
         this.stamina = CONFIG.maxStamina;
         this.shield = 0;
         this.teleportTo(this.lastWaypoint.x, this.lastWaypoint.z);

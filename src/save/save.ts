@@ -1,4 +1,5 @@
 import { CONFIG, type ElementId } from '../core/config';
+import type { SavedProgression } from '../systems/progression';
 
 export interface SavedQuestEntry {
   status: 'active' | 'completed';
@@ -20,6 +21,7 @@ export interface SaveData {
   bossDefeatedAt: number | null;
   dayTime: number;
   quests?: Record<string, SavedQuestEntry>;
+  progression?: SavedProgression;
 }
 
 export function loadSave(): SaveData | null {

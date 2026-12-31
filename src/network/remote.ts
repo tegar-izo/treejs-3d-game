@@ -45,6 +45,19 @@ export class RemotePlayers {
     return this.map.size;
   }
 
+  getPositions(): { x: number; z: number; css: string; name: string }[] {
+    const out: { x: number; z: number; css: string; name: string }[] = [];
+    for (const r of this.map.values()) {
+      out.push({
+        x: r.char.root.position.x,
+        z: r.char.root.position.z,
+        css: ELEMENT_BY_ID[r.element].css,
+        name: r.name,
+      });
+    }
+    return out;
+  }
+
   private makeLabel(name: string, hex: number): THREE.Sprite {
     const c = document.createElement('canvas');
     c.width = 512;

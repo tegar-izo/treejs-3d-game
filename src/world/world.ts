@@ -4,6 +4,8 @@ import { PLACES, RUINS_Y, VILLAGE_Y, WORLD_HALF, slopeAt, terrainHeight, WATER_L
 import { CONFIG } from '../core/config';
 import type { SaveData } from '../save/save';
 import { pbrTex, tex, waterNormalTex } from '../textures/textures';
+import { loadExternalProps } from './externalProps';
+import { buildNusantaraLandmarks, type LandmarkController } from './nusantaraLandmarks';
 
 export interface Waypoint {
   id: string;
@@ -263,6 +265,7 @@ export class World {
   private _c2 = new THREE.Color();
   private _v = new THREE.Vector3();
   private _skySun = new THREE.Vector3();
+  private landmarks!: LandmarkController;
 
   constructor(private scene: THREE.Scene) {
     this.sun = new THREE.DirectionalLight(0xffffff, 1.45);
@@ -383,6 +386,8 @@ export class World {
     this.buildWaypoints();
     this.buildChests();
     this.buildTorches();
+    this.landmarks = buildNusantaraLandmarks(this.scene, this.colliders);
+    loadExternalProps(this.scene);
   }
 
   private isClearOfKeyPoints(x: number, z: number, dist: number): boolean {
@@ -2358,6 +2363,7 @@ export class World {
   }
 
   update(dt: number, time: number, focus: THREE.Vector3): void {
+    this.landmarks.update(dt, time);
     // Waktu berjalan.
     this.dayTime = (this.dayTime + dt / CONFIG.dayLength) % 1;
     const a = this.dayTime * Math.PI * 2;

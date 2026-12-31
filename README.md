@@ -102,6 +102,8 @@ Progres disimpan di localStorage browser: posisi, elemen aktif, HP, energi, rupi
 
 - `src/terrain/terrain.ts` — bentuk pulau (rumus tinggi tanah)
 - `src/world/world.ts` — langit, hari-malam, tumbuhan, desa, reruntuhan, patung, peti, obor, titik teleport
+- `src/world/nusantaraLandmarks.ts` — landmark prosedural PBR Nusantara (Gapura Candi Bentar, Bale Bengong, Beringin Keramat, Umbul-Umbul)
+- `src/world/externalProps.ts` — pemuat asinkron properti 3D GLB/glTF (atribusi CC-BY-4.0 & CC0 di `public/assets/models/ATTRIBUTION.md`)
 - `src/textures/textures.ts` — tekstur prosedural dari canvas (tanah, batu, kayu, atap, air)
 - `src/entities/character.ts` — model chibi, pedang, dan animasi karakter
 - `src/entities/player.ts` — gerak, panjat, meluncur, serangan, 7 skill, 7 burst, rupie

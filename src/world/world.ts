@@ -32,7 +32,7 @@ export interface Chest {
 export type NpcMarkerState = 'new' | 'active' | 'ready' | 'none';
 
 export interface WorldNpc {
-  id: 'elder' | 'hunter' | 'scholar';
+  id: 'elder' | 'hunter' | 'scholar' | 'merchant';
   name: string;
   role: string;
   pos: THREE.Vector3;
@@ -90,7 +90,7 @@ const HOUSE_DEFS: { x: number; z: number; roof: number }[] = [
 
 const NPC_POS = { x: -42, z: -69 };
 const NPC_DEFS: {
-  id: 'elder' | 'hunter' | 'scholar';
+  id: 'elder' | 'hunter' | 'scholar' | 'merchant';
   name: string;
   role: string;
   x: number;
@@ -101,6 +101,7 @@ const NPC_DEFS: {
   { id: 'elder', name: 'Tetua Bima', role: 'Tetua Desa', x: NPC_POS.x, z: NPC_POS.z, faceX: -38, faceZ: -72 },
   { id: 'hunter', name: 'Pemburu Raka', role: 'Pemburu', x: -52, z: -61, faceX: -46, faceZ: -64 },
   { id: 'scholar', name: 'Cendekiawan Mira', role: 'Cendekiawan', x: -23, z: -68, faceX: -32, faceZ: -70 },
+  { id: 'merchant', name: 'Pedagang Sari', role: 'Pedagang Pasar', x: -26.2, z: -72.8, faceX: -38, faceZ: -72 },
 ];
 const WINDMILL_POS = { x: -40, z: -86 };
 const BOSS_POS = { x: PLACES.ruins.x, z: PLACES.ruins.z };
@@ -1299,6 +1300,41 @@ export class World {
         feather.position.set(0.16, 0.28, -0.04);
         feather.rotation.z = -0.35;
         headGroup.add(feather);
+      } else if (def.id === 'merchant') {
+        // Pedagang Sari — gaun merah marun hangat, celemek krem, tas koin emas & bandana pasar.
+        const dressMat = pbr(0xb84a3c, { roughness: 0.85 });
+        const apronMat = pbr(0xf5ead2, { roughness: 0.88 });
+        const dress = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.44, 1.24, 12), dressMat);
+        dress.position.y = 0.62;
+        dress.castShadow = true;
+        torso.add(dress);
+        const apron = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.72, 0.08), apronMat);
+        apron.position.set(0, 0.56, 0.25);
+        apron.rotation.x = -0.1;
+        torso.add(apron);
+        const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.3, 0.08, 12), goldMat);
+        belt.position.y = 0.82;
+        torso.add(belt);
+        const pouch = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), leatherMat);
+        pouch.position.set(0.26, 0.76, 0.14);
+        torso.add(pouch);
+        for (const sx of [-1, 1]) {
+          const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.52, 10), dressMat);
+          arm.position.set(sx * 0.34, 0.96, 0.05);
+          arm.rotation.z = sx * 0.26;
+          arm.castShadow = true;
+          torso.add(arm);
+          const hand = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), skinMat);
+          hand.position.set(sx * 0.42, 0.72, 0.08);
+          torso.add(hand);
+        }
+        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 10), pbr(0x3a2418, { roughness: 0.8 }));
+        hair.position.set(0, 0.04, -0.05);
+        hair.scale.set(1.02, 0.95, 0.95);
+        headGroup.add(hair);
+        const scarf = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.225, 0.11, 14), pbr(0xf2c14e, { roughness: 0.8 }));
+        scarf.position.y = 0.11;
+        headGroup.add(scarf);
       } else {
         // Cendekiawan Mira — jubah ungu-krem berhias emas, topi cendekiawan, dan buku kuno bercahaya.
         const robeMat = pbr(0x5b4488, { roughness: 0.84 });
@@ -1357,9 +1393,10 @@ export class World {
 
       // Marker 3D melayang di atas kepala NPC.
       const markerBaseY = 2.48;
-      const markerSprite = new THREE.Sprite(this.npcMarkerMats.new);
+      const markerSprite = new THREE.Sprite(def.id === 'merchant' ? this.npcMarkerMats.active : this.npcMarkerMats.new);
       markerSprite.position.set(0, markerBaseY, 0);
       markerSprite.scale.set(0.74, 0.74, 1);
+      if (def.id === 'merchant') markerSprite.visible = false;
       group.add(markerSprite);
 
       group.position.set(def.x, ny, def.z);
@@ -1374,7 +1411,7 @@ export class World {
         pos: new THREE.Vector3(def.x, ny, def.z),
         group,
         markerSprite,
-        markerState: 'new',
+        markerState: def.id === 'merchant' ? 'none' : 'new',
       };
       this.npcs.push(npcEntry);
       this.npcAnims.push({

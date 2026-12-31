@@ -137,6 +137,8 @@ export class Character {
   private wingR = new THREE.Group();
 
   private accentMats: { mat: THREE.MeshStandardMaterial; mul: number }[] = [];
+  private capeMat: THREE.MeshStandardMaterial | null = null;
+  private cloakOverrideHex: number | null = null;
   private wingMats: THREE.MeshBasicMaterial[] = [];
   private eyes: THREE.Mesh[] = [];
   private phase = 0;
@@ -209,6 +211,8 @@ export class Character {
     const steelLight = std(0xf4f8fb, 0.16, 0.92);
     const gold = std(0xe2b94d, 0.26, 0.9);
     const accentCloth = this.registerAccent(std(accentHex, 0.86, 0.02), 1);
+    const capeMat = std(accentHex, 0.86, 0.02);
+    this.capeMat = capeMat;
     const accentHair = this.registerAccent(std(accentHex, 0.58, 0.05), 1);
     const accentHairDark = this.registerAccent(std(accentHex, 0.62, 0.04), 0.72);
     const accentDark = this.registerAccent(std(accentHex, 0.84, 0.04), 0.72);
@@ -265,7 +269,7 @@ export class Character {
     // Jubah belakang: dua lapis kain meruncing dengan tepi terang.
     this.cape.position.set(0, 0.39, -0.15);
     this.torso.add(this.cape);
-    this.cape.add(taperBox(0.32, 0.46, 0.42, 0.045, 0.05, accentCloth, 0, -0.21, -0.02));
+    this.cape.add(taperBox(0.32, 0.46, 0.42, 0.045, 0.05, capeMat, 0, -0.21, -0.02));
     this.cape.add(taperBox(0.46, 0.48, 0.055, 0.05, 0.055, tunicTrim, 0, -0.445, -0.02));
     // Pengait jubah emas di kedua bahu.
     for (const sx of [-1, 1]) {
@@ -394,7 +398,13 @@ export class Character {
 
   setAccent(hex: number): void {
     for (const a of this.accentMats) a.mat.color.setHex(hex).multiplyScalar(a.mul);
+    if (this.capeMat && this.cloakOverrideHex === null) this.capeMat.color.setHex(hex);
     for (const m of this.wingMats) m.color.setHex(hex);
+  }
+
+  setCloakOverride(hex: number | null, fallbackHex: number): void {
+    this.cloakOverrideHex = hex;
+    if (this.capeMat) this.capeMat.color.setHex(hex ?? fallbackHex);
   }
 
   /** Ambil posisi dunia pangkal dan ujung bilah pedang untuk SwordTrail. */

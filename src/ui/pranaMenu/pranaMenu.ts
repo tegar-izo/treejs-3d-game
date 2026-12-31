@@ -9,6 +9,7 @@ import type { World } from '../../world/world';
 import type { SFX } from '../../systems/audio';
 import type { ClassicalMusic } from '../../systems/music';
 import { clearSave } from '../../save/save';
+import type { ProgressionManager } from '../../systems/progression';
 
 export interface PranaMenuContext {
   player: Player;
@@ -18,6 +19,7 @@ export interface PranaMenuContext {
   world: World;
   sfx: SFX;
   music: ClassicalMusic;
+  progression?: ProgressionManager;
   onPause: () => void;
   onResume: () => void;
   onQuitToTitle: () => void;
@@ -205,10 +207,18 @@ export class PranaMenu {
     const shardLines = Object.entries(snap.shards)
       .map(([k, v]) => `<div class="prana-row"><span>${k}</span><span>${v}</span></div>`)
       .join('');
+    const prog = this.ctx.progression;
+    const progRows = prog
+      ? `
+      <div class="prana-row"><span>Level</span><span>Lv. ${prog.level} (${prog.xp}/${prog.xpToNext()} XP)</span></div>
+      <div class="prana-row"><span>Senjata</span><span>Tingkat ${prog.weaponTier} (+${Math.round((prog.getAtkMult() - 1) * 100)}% ATK)</span></div>
+      <div class="prana-row"><span>Ramuan Prana</span><span>${prog.potions}</span></div>`
+      : '';
     this.drawerBody.innerHTML = `
       <h3>${LORE.menu.status}</h3>
+      ${progRows}
       <div class="prana-row"><span>Elemen aktif</span><span>${p.element}</span></div>
-      <div class="prana-row"><span>HP</span><span>${Math.round(p.hp)}</span></div>
+      <div class="prana-row"><span>HP</span><span>${Math.round(p.hp)} / ${p.maxHp}</span></div>
       <div class="prana-row"><span>Energi</span><span>${Math.round(p.energy)}</span></div>
       <div class="prana-row"><span>Rupie</span><span>${p.rupie}</span></div>
       <div class="prana-row"><span>Gema Selaras</span><span>${gema}</span></div>
@@ -255,11 +265,12 @@ export class PranaMenu {
 
   private renderMp(): void {
     const net = this.ctx.net;
+    const latencyLabel = net.latencyMs !== null ? `${net.latencyMs} ms` : 'Tidak tersedia';
     this.drawerBody.innerHTML = `
       <h3>${LORE.menu.multiplayer}</h3>
       <div class="prana-row"><span>Status</span><span>${net.connected ? 'Terhubung' : 'Offline'}</span></div>
       <div class="prana-row"><span>ID</span><span>${net.id}</span></div>
-      <div class="prana-row"><span>Latency</span><span>Tidak tersedia</span></div>
+      <div class="prana-row"><span>Latency</span><span>${latencyLabel}</span></div>
       <div class="prana-actions">
         <button class="prana-btn" id="pranaCopyLink">Salin tautan room</button>
         <button class="prana-btn danger" id="pranaLeaveRoom">Keluar room</button>

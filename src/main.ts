@@ -12,16 +12,18 @@ import { EnemyManager, type CombatHooks } from './entities/enemies';
 import { Player, SPAWN_POINT, type PlayerInput } from './entities/player';
 import { UI } from './ui/ui';
 import { QuestManager, type QuestProgressEvent } from './systems/quests';
+import { ProgressionManager, ENEMY_XP, QUEST_XP } from './systems/progression';
 import { loadSave, writeSave, clearSave, type SaveData } from './save/save';
 import { Net, resolveNetUrl, resolvePlayerName, type NetAnim } from './network/net';
 import { RemotePlayers } from './network/remote';
 import { TouchControls } from './systems/touch';
 import './ui/pranaMenu/pranaMenu.css';
 import { PranaMenu } from './ui/pranaMenu/pranaMenu';
+import './ui/shop/shop.css';
+import { ShopModal } from './ui/shop/shop';
 import { ENABLE_SAPTARASA_ENGINE } from './systems/saptarasa/featureFlag';
 import { SaptarasaBridge } from './entities/player/saptarasaBridge';
 import { SaptarasaHudAdapter } from './ui/saptarasaHudAdapter';
-import { runSaptarasaSmoke } from './systems/saptarasa/__tests__/smoke.test';
 
 // ---------- Renderer dan scene ----------
 
@@ -164,7 +166,42 @@ music.setVolume(loadMusicVol());
 music.setMuted(loadMusicMuted());
 const world = new World(scene);
 const quests = new QuestManager();
+const progression = new ProgressionManager();
 const knownLitTorches = new Set<string>();
+
+function syncProgressionToPlayer(): void {
+  player.maxHp = progression.getMaxHp();
+  player.atkMult = progression.getAtkMult();
+  if (player.hp > player.maxHp) player.hp = player.maxHp;
+  player.setCloakOverride(progression.getCloakHex());
+}
+
+function grantXp(amount: number): void {
+  const res = progression.addXp(amount);
+  if (res.leveledUp) {
+    syncProgressionToPlayer();
+    player.hp = player.maxHp;
+    sfx.play('quest');
+    ui.toast(`Naik Level! Sekarang Lv. ${res.newLevel} (+80 HP maks, +8% ATK)`);
+  }
+}
+
+function usePotion(): void {
+  if (mode !== 'play' || !player.alive) return;
+  if (player.hp >= player.maxHp) {
+    ui.toast('HP sudah penuh.');
+    return;
+  }
+  const healAmt = progression.usePotion();
+  if (healAmt <= 0) {
+    ui.toast('Ramuan Prana habis — beli di Pedagang Sari (Pasar).');
+    return;
+  }
+  player.heal(healAmt);
+  sfx.play('click');
+  fx.ring(player.pos, 0x6ee8a0, 1.8, 0.45);
+  doSave();
+}
 
 function resetKnownLitTorches(): void {
   knownLitTorches.clear();
@@ -175,6 +212,10 @@ function resetKnownLitTorches(): void {
 
 function syncQuestsUI(): void {
   for (const npc of world.npcs) {
+    if (npc.id === 'merchant') {
+      world.setNpcMarker(npc.id, 'none');
+      continue;
+    }
     world.setNpcMarker(npc.id, quests.getNpcMarker(npc.id));
   }
   ui.updateQuests(quests.getTrackerList());
@@ -220,10 +261,17 @@ const hooks: CombatHooks = {
     saveState.bossDefeatedAt = Date.now();
   },
   onEnemyKilled: (type) => {
+    grantXp(ENEMY_XP[type] ?? 25);
     handleQuestProgress(quests.onEnemyKill(type));
   },
   onBossPhase: (title, subtitle, enraged) => {
     ui.showBossBanner(title, subtitle, enraged);
+  },
+  onReaction: (name, css) => {
+    ui.showReaction(name, css);
+  },
+  onEnemyDamaged: (enemyId, dmg, hp) => {
+    net.sendEnemyHit(enemyId, dmg, hp);
   },
   addRupie: (amount, pos) => addRupie(amount, pos),
   playerPos: () => player.pos,
@@ -272,6 +320,7 @@ if (ENABLE_SAPTARASA_ENGINE) {
 
 const remotes = new RemotePlayers(scene);
 let netOnline = false;
+let lastLatencyShown: number | null = null;
 
 function updateNetBadge(): void {
   const el = document.getElementById('netstat');
@@ -282,7 +331,8 @@ function updateNetBadge(): void {
     return;
   }
   const others = remotes.count;
-  el.textContent = others > 0 ? `Multiplayer: ${others} pemain lain` : 'Multiplayer: menunggu pemain lain';
+  const pingTxt = net.latencyMs !== null ? ` · ${net.latencyMs} ms` : '';
+  el.textContent = (others > 0 ? `Multiplayer: ${others} pemain lain` : 'Multiplayer: menunggu pemain lain') + pingTxt;
   el.classList.add('on');
 }
 
@@ -293,6 +343,7 @@ const net = new Net(resolveNetUrl(), resolvePlayerName(), {
   },
   onState: (p) => remotes.state(p),
   onAct: (id, kind, idx, cast, el) => remotes.act(id, kind, idx, cast, el),
+  onEnemyHit: (enemyId, dmg, hp) => enemies.applyRemoteHit(enemyId, dmg, hp),
   onLeave: (id) => {
     remotes.remove(id);
     updateNetBadge();
@@ -301,6 +352,35 @@ const net = new Net(resolveNetUrl(), resolvePlayerName(), {
     netOnline = ok;
     if (!ok) remotes.clear();
     updateNetBadge();
+  },
+});
+
+const shop = new ShopModal({
+  progression,
+  getRupie: () => player.rupie,
+  spendRupie: (cost) => {
+    player.rupie = Math.max(0, player.rupie - cost);
+  },
+  onCloakChange: (hex) => player.setCloakOverride(hex),
+  onStatsChange: () => {
+    syncProgressionToPlayer();
+    sfx.play('click');
+    doSave();
+  },
+  toast: (msg) => ui.toast(msg),
+  onOpen: () => {
+    if (mode === 'play') {
+      mode = 'pause';
+      touch.reset();
+      releaseLock();
+      ui.setPrompt(null);
+    }
+  },
+  onClose: () => {
+    if (mode === 'pause' && (!pranaMenu || !pranaMenu.isOpen())) {
+      mode = 'play';
+      requestLock();
+    }
   },
 });
 
@@ -315,6 +395,7 @@ try {
   world,
   sfx,
   music,
+  progression,
   onPause: () => {
     if (mode !== 'play') return;
     mode = 'pause';
@@ -368,6 +449,7 @@ function freshSave(): SaveData {
     bossDefeatedAt: null,
     dayTime: 0.3,
     quests: {},
+    progression: progression.serialize(),
   };
 }
 
@@ -384,6 +466,8 @@ function applySave(save: SaveData): void {
   };
   world.applySave(saveState);
   resetKnownLitTorches();
+  progression.hydrate(save.progression);
+  syncProgressionToPlayer();
   quests.hydrate(save.quests);
   quests.onWaypointActive(world.waypoints.filter((w) => w.active).length);
   syncQuestsUI();
@@ -403,7 +487,9 @@ function applySave(save: SaveData): void {
 
   player.element = ELEMENT_ORDER.includes(saveState.element) ? saveState.element : CONFIG.startElement;
   player.char.setAccent(ELEMENT_BY_ID[player.element].hex);
-  player.hp = Math.min(CONFIG.maxHp, Math.max(1, saveState.hp || CONFIG.maxHp));
+  player.setCloakOverride(progression.getCloakHex());
+  saptarasaBridge?.resync();
+  player.hp = Math.min(player.maxHp, Math.max(1, saveState.hp || player.maxHp));
   player.energy = Math.min(100, Math.max(0, saveState.energy || 0));
   player.rupie = Math.max(0, Math.floor(saveState.rupie || 0));
   player.setLastWaypoint(SPAWN_POINT.x, SPAWN_POINT.z, 'Titik Awal');
@@ -423,7 +509,7 @@ function doSave(): void {
   saveState.camYaw = camYaw;
   saveState.camPitch = camPitch;
   saveState.element = player.element;
-  saveState.hp = player.alive ? player.hp : CONFIG.maxHp;
+  saveState.hp = player.alive ? player.hp : player.maxHp;
   saveState.energy = player.energy;
   saveState.rupie = player.rupie;
   saveState.openedChests = world.chests.filter((c) => c.opened).map((c) => c.id);
@@ -433,6 +519,7 @@ function doSave(): void {
   if (enemies.boss.alive) saveState.bossDefeatedAt = null;
   saveState.dayTime = world.dayTime;
   saveState.quests = quests.serialize();
+  saveState.progression = progression.serialize();
   writeSave(saveState);
 }
 
@@ -479,14 +566,17 @@ function startGame(useSave: boolean): void {
     saveState = freshSave();
     world.applySave(saveState);
     resetKnownLitTorches();
+    progression.hydrate(undefined);
+    syncProgressionToPlayer();
     quests.hydrate(undefined);
     quests.onWaypointActive(0);
     syncQuestsUI();
     player.pos.set(SPAWN_POINT.x, terrainHeight(SPAWN_POINT.x, SPAWN_POINT.z), SPAWN_POINT.z);
     player.char.root.position.copy(player.pos);
-    player.hp = CONFIG.maxHp;
+    player.hp = player.maxHp;
     player.energy = 0;
     player.rupie = 0;
+    saptarasaBridge?.resync();
     camYaw = 0;
     camPitch = 0.28;
   }
@@ -583,6 +673,10 @@ function interact(): void {
   if (mode !== 'play') return;
   const npc = world.nearNpc(player.pos);
   if (npc) {
+    if (npc.id === 'merchant') {
+      shop.open();
+      return;
+    }
     mode = 'dialog';
     touch.reset();
     releaseLock();
@@ -595,7 +689,7 @@ function interact(): void {
         addRupie(res.reward.rupie, new THREE.Vector3(player.pos.x, player.pos.y + 1.8, player.pos.z));
       }
       if (res.reward.fullHeal) {
-        player.heal(CONFIG.maxHp);
+        player.heal(player.maxHp);
       }
       if (res.reward.fullEnergy) {
         player.addEnergy(100);
@@ -603,6 +697,7 @@ function interact(): void {
     }
     if (res.event === 'accepted' || res.event === 'completed') {
       sfx.play('quest');
+      if (res.event === 'completed') grantXp(QUEST_XP);
       if (res.toast) ui.toast(res.toast);
       syncQuestsUI();
       doSave();
@@ -713,6 +808,10 @@ window.addEventListener('keydown', (e) => {
       return;
     }
     if (mode === 'pause') {
+      if (shop.isOpen()) {
+        shop.close();
+        return;
+      }
       if (pranaMenu && pranaMenu.isOpen()) {
         pranaMenu.close();
       } else {
@@ -747,6 +846,9 @@ window.addEventListener('keydown', (e) => {
       break;
     case 'KeyF':
       interact();
+      break;
+    case 'KeyH':
+      usePotion();
       break;
     case 'Digit1':
     case 'Digit2':
@@ -927,7 +1029,7 @@ function handleWorldInteractions(dt: number): void {
   const nearNpc = world.nearNpc(player.pos);
   let prompt: string | null = null;
   if (nearW && nearW.active) prompt = 'Teleport';
-  else if (nearNpc) prompt = `Bicara dengan ${nearNpc.name}`;
+  else if (nearNpc) prompt = nearNpc.id === 'merchant' ? `Buka Kios ${nearNpc.name}` : `Bicara dengan ${nearNpc.name}`;
   else {
     for (const c of world.chests) {
       if (c.locked && Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z) < 4.5) {
@@ -964,7 +1066,7 @@ function frame(now: number): void {
   const playerDt = hitStopTimer > 0 ? dt * 0.12 : dt;
 
   // Jaring pengaman: jika mode pause tanpa menu terlihat, buka menunya.
-  if (mode === 'pause' && pranaMenu && !pranaMenu.isOpen() && !menuOpenFailed) {
+  if (mode === 'pause' && pranaMenu && !pranaMenu.isOpen() && !shop.isOpen() && !menuOpenFailed) {
     openPranaMenu();
   }
 
@@ -1036,6 +1138,10 @@ function frame(now: number): void {
       : { x: player.pos.x, y: player.pos.y, z: player.pos.z, ry: player.facing, anim, el: player.element },
   );
   if (mode !== 'start') remotes.update(dt, time);
+  if (netOnline && net.latencyMs !== lastLatencyShown) {
+    lastLatencyShown = net.latencyMs;
+    updateNetBadge();
+  }
 
   // HUD.
   const behind = new THREE.Vector3(player.pos.x, player.pos.y + 2.0, player.pos.z).project(camera);
@@ -1048,7 +1154,7 @@ function frame(now: number): void {
 
   ui.update({
     hp: player.hp,
-    maxHp: CONFIG.maxHp,
+    maxHp: player.maxHp,
     shield: player.shield,
     energy: player.energy,
     element: player.element,
@@ -1059,6 +1165,9 @@ function frame(now: number): void {
     maxStamina: CONFIG.maxStamina,
     rupie: player.rupie,
     dead: !player.alive && mode !== 'start',
+    level: progression.level,
+    xpPct: progression.xp / progression.xpToNext(),
+    potions: progression.potions,
     shards: player.attunement.snapshot().shards,
     gemaActive: player.attunement.gemaActive(),
     retakActive: player.attunement.retakActive(),
@@ -1084,17 +1193,20 @@ function frame(now: number): void {
     chests: world.chests,
     boss,
     npcs: world.npcs,
+    remotes: remotes.getPositions(),
   });
 
   renderer.render(scene, camera);
 }
 
 // Pegangan debug untuk pengujian di konsol browser.
-(window as unknown as { __pulau: unknown }).__pulau = {
+const debugHandle: Record<string, unknown> = {
   player,
   enemies,
   world,
   quests,
+  progression,
+  shop,
   fx,
   ui,
   music,
@@ -1102,7 +1214,6 @@ function frame(now: number): void {
   scene,
   net,
   remotes,
-  saptarasaSmoke: runSaptarasaSmoke,
   debug: {
     setCamYaw: (v: number) => {
       camYaw = v;
@@ -1110,8 +1221,47 @@ function frame(now: number): void {
     getMode: () => mode,
   },
 };
+(window as unknown as { __pulau: unknown }).__pulau = debugHandle;
+if (import.meta.env.DEV) {
+  import('./systems/saptarasa/__tests__/smoke.test').then((m) => {
+    debugHandle.saptarasaSmoke = m.runSaptarasaSmoke;
+  });
+}
+
+// Tombol Ramuan Prana (HUD).
+document.getElementById('btnPotion')?.addEventListener('pointerdown', (ev) => {
+  ev.stopPropagation();
+  ev.preventDefault();
+  usePotion();
+});
+
+// Cek status server multiplayer di layar judul.
+async function checkServerStatus(): Promise<void> {
+  const pill = document.getElementById('serverstatus');
+  const txt = document.getElementById('serverstatustxt');
+  if (!pill || !txt) return;
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), 2500);
+  try {
+    const res = await fetch('/api/status', { signal: ctrl.signal, cache: 'no-store' });
+    if (!res.ok) throw new Error('bad status');
+    const data = (await res.json()) as { ok?: boolean; players?: number };
+    if (!data.ok) throw new Error('offline');
+    const n = Number(data.players) || 0;
+    pill.classList.add('on');
+    txt.textContent = `Server Online · ${n} pemain aktif`;
+  } catch {
+    pill.classList.remove('on');
+    txt.textContent = 'Mode Solo (server LAN tidak aktif)';
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+void checkServerStatus();
 
 // Sinkronisasi awal penanda misi & mulai dari layar judul.
+progression.hydrate(existingSave?.progression);
+syncProgressionToPlayer();
 quests.hydrate(existingSave?.quests);
 quests.onWaypointActive(existingSave?.activeWaypoints?.length ?? 0);
 resetKnownLitTorches();

@@ -18,6 +18,9 @@ export interface HudFrame {
   maxStamina: number;
   rupie: number;
   dead: boolean;
+  level?: number;
+  xpPct?: number;
+  potions?: number;
   shards?: Record<ElementId, number>;
   gemaActive?: boolean;
   retakActive?: boolean;
@@ -31,6 +34,7 @@ export interface MinimapState {
   chests: Chest[];
   boss: Enemy;
   npcs?: WorldNpc[];
+  remotes?: { x: number; z: number; css: string; name: string }[];
 }
 
 function $(id: string): HTMLElement {
@@ -44,6 +48,8 @@ export class UI {
   private elCds = new Map<ElementId, HTMLDivElement>();
   private elShards = new Map<ElementId, HTMLDivElement>();
   private toastTimer = 0;
+  private reactionTimer = 0;
+  private reactionHideTimer = 0;
   private ultiBannerTimer = 0;
   private bossBannerTimer = 0;
   private skillFxTimer = 0;
@@ -285,6 +291,22 @@ export class UI {
     this.toastTimer = window.setTimeout(() => t.classList.remove('show'), 3200);
   }
 
+  /** Popup singkat nama reaksi elemen di HUD (memakai ulang 1 elemen DOM). */
+  showReaction(name: string, css: string): void {
+    const el = $('reactionpop');
+    el.textContent = `✦ ${name}`;
+    el.style.setProperty('--rx-color', css);
+    el.classList.remove('hidden');
+    void el.offsetWidth;
+    el.classList.add('show');
+    window.clearTimeout(this.reactionTimer);
+    window.clearTimeout(this.reactionHideTimer);
+    this.reactionTimer = window.setTimeout(() => {
+      el.classList.remove('show');
+      this.reactionHideTimer = window.setTimeout(() => el.classList.add('hidden'), 220);
+    }, 1250);
+  }
+
   private renderPrompt(text: string): void {
     const badge = this.touchMode ? 'TAP' : 'F';
     this.promptEl.dataset.text = text;
@@ -426,6 +448,12 @@ export class UI {
     $('hpfill').style.width = `${ratio * 100}%`;
     $('hpfill').style.background = ratio < 0.3 ? 'linear-gradient(90deg,#e85a5a,#ff9a6a)' : 'linear-gradient(90deg,#5ed17a,#9be86a)';
     $('hptext').textContent = `${Math.ceil(f.hp)} / ${f.maxHp}`;
+    if (f.level !== undefined) $('lvlbadge').textContent = `Lv. ${f.level}`;
+    if (f.xpPct !== undefined) $('xpfill').style.width = `${Math.max(0, Math.min(100, f.xpPct * 100)).toFixed(1)}%`;
+    if (f.potions !== undefined) {
+      $('potioncnt').textContent = String(f.potions);
+      ($('btnPotion') as HTMLButtonElement).disabled = f.potions <= 0 || f.dead;
+    }
     const stag = $('shieldtag');
     if (f.shield > 0) {
       stag.classList.remove('hidden');
@@ -618,6 +646,21 @@ export class UI {
         ctx.fill();
         ctx.strokeStyle = 'rgba(12,24,20,0.9)';
         ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
+    }
+
+    // Pemain lain (co-op).
+    if (s.remotes) {
+      for (const rm of s.remotes) {
+        const rx = toX(rm.x);
+        const ry = toY(rm.z);
+        ctx.fillStyle = rm.css || '#66d9ff';
+        ctx.beginPath();
+        ctx.arc(rx, ry, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4;
         ctx.stroke();
       }
     }

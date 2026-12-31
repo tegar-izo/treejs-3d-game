@@ -29,15 +29,29 @@ function toSaptarasa(el: string): SaptarasaElementId {
 
 export class SaptarasaBridge {
   readonly bus = new EventBus();
-  readonly engine = new AttunementEngine(toSaptarasa('anemo'), undefined, {}, this.bus);
+  readonly engine: AttunementEngine;
   readonly resolver = new ReactionResolver((e) => this.bus.emit('reaction:triggered', e));
-  private lastElement: SaptarasaElementId | null = null;
+  private lastElement: SaptarasaElementId;
 
   constructor(
     private player: Player,
     private fx: FX,
     private audio: SFX,
-  ) {}
+  ) {
+    const initial = toSaptarasa(player.element);
+    this.engine = new AttunementEngine(initial, undefined, {}, this.bus);
+    this.lastElement = initial;
+  }
+
+  /** Sinkronkan ulang elemen engine saat save dimuat atau permainan baru dimulai. */
+  resync(): void {
+    const next = toSaptarasa(this.player.element);
+    if (this.lastElement !== next) {
+      this.engine.switchTo(next);
+      this.lastElement = next;
+    }
+    this.engine.setNow(this.player.gameTime);
+  }
 
   update(dt: number): void {
     const next = toSaptarasa(this.player.element);

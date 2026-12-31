@@ -43,6 +43,7 @@
       </div>
 
       <div id="toast"></div>
+      <div id="reactionpop" class="hidden" aria-live="polite"></div>
 
       <div id="elements"></div>
 
@@ -94,6 +95,11 @@
       <div id="stamina" class="hidden"><div id="staminadot"></div></div>
 
       <div id="vitals">
+        <div id="xpbar-wrap">
+          <span id="lvlbadge">Lv. 1</span>
+          <div id="xpbar"><div id="xpfill"></div></div>
+          <button id="btnPotion" type="button" aria-label="Minum Ramuan Prana">🧪 <span id="potioncnt">2</span><kbd>H</kbd></button>
+        </div>
         <div id="hpbar"><div id="hpfill"></div><span id="hptext">1000 / 1000</span></div>
         <div id="shieldtag" class="hidden">Tameng <span id="shieldval">0</span></div>
       </div>
@@ -125,6 +131,7 @@
             <label for="playername">Nama pemain</label>
             <input id="playername" type="text" maxlength="14" placeholder="Petualang" autocomplete="off" spellcheck="false" enterkeyhint="done" autocapitalize="words" />
           </div>
+          <div class="server-pill" id="serverstatus"><span class="dot"></span><span id="serverstatustxt">Memeriksa server…</span></div>
           <div class="buttons">
             <button id="btnContinue" type="button" class="hidden">Lanjutkan</button>
             <button id="btnNew" type="button">Mulai Baru</button>
